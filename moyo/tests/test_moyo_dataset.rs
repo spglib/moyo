@@ -3,7 +3,7 @@ mod common;
 #[macro_use]
 extern crate approx;
 
-use nalgebra::{Matrix3, Vector3, matrix, vector};
+use nalgebra::{Cholesky, Matrix3, Vector3, matrix, vector};
 use std::fs;
 use std::path::Path;
 use test_log::test;
@@ -13,7 +13,7 @@ use moyo::base::{
     AngleTolerance, Cell, Lattice, Operation, Permutation, Rotation, Translation,
     UnimodularTransformation,
 };
-use moyo::data::{Setting, hall_symbol_entry, operations_from_number};
+use moyo::data::{HallSymbol, Setting, hall_symbol_entry, operations_from_number};
 
 fn assert_dataset_with_default(cell: &Cell, symprec: f64) -> MoyoDataset {
     assert_dataset(cell, symprec, AngleTolerance::default(), Setting::default())
@@ -1452,4 +1452,60 @@ fn test_with_rocksalt_supercell() {
             .len(),
         2
     );
+}
+
+/// Every Hall setting is accepted for a crystal in that setting (issue #530)
+#[test]
+fn test_hall_number_setting_with_every_hall_number() {
+    let generic_metric = matrix![
+        16.0, 2.8, 0.8;
+        2.8, 25.49, 2.0;
+        0.8, 2.0, 36.2;
+    ];
+    for hall_number in 1..=530 {
+        let hall_symbol = HallSymbol::from_hall_number(hall_number).unwrap();
+        let operations = hall_symbol.traverse();
+        let lattice_points = hall_symbol.centering.lattice_points();
+
+        // Average a generic metric tensor over the point group to get a compatible lattice
+        let metric = operations
+            .iter()
+            .map(|operation| operation.rotation.map(f64::from))
+            .fold(Matrix3::zeros(), |sum, rotation| {
+                sum + rotation.transpose() * generic_metric * rotation
+            })
+            / operations.len() as f64;
+        let lattice = Lattice::new(Cholesky::new(metric).unwrap().l());
+
+        let mut positions = vec![];
+        let mut numbers = vec![];
+        for (number, seed) in [
+            (1, vector![0.137, 0.239, 0.371]),
+            (2, vector![0.291, 0.113, 0.083]),
+        ] {
+            for operation in operations.iter() {
+                for lattice_point in lattice_points.iter() {
+                    positions.push(
+                        operation.rotation.map(f64::from) * seed
+                            + operation.translation
+                            + lattice_point,
+                    );
+                    numbers.push(number);
+                }
+            }
+        }
+        let cell = Cell::new(lattice, positions, numbers);
+
+        let dataset = assert_dataset(
+            &cell,
+            1e-4,
+            AngleTolerance::default(),
+            Setting::HallNumber(hall_number),
+        );
+        assert_eq!(dataset.hall_number, hall_number);
+        assert_eq!(
+            dataset.operations.len(),
+            operations.len() * lattice_points.len()
+        );
+    }
 }
