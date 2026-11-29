@@ -108,6 +108,9 @@ impl PyMoyoCollinearMagneticDataset {
     /// Standardized magnetic cell.
     /// Its basis is right-handed for either input handedness and either `rotate_basis` value.
     ///
+    /// It is in the UNI setting of ``uni_number``: it has the symmetry of
+    /// ``magnetic_operations_from_uni_number(uni_number, primitive=False)``.
+    ///
     /// Uses the same pre-refinement coordinate convention as ``MoyoDataset.std_cell``.
     /// Magnetic moments are rotated by ``std_rotation_matrix``, then averaged under
     /// the magnetic group using the refined lattice. Lattice stretch is not applied
@@ -143,6 +146,9 @@ impl PyMoyoCollinearMagneticDataset {
     // ------------------------------------------------------------------------
     /// Primitive standardized magnetic cell.
     /// Its basis is right-handed for either input handedness and either `rotate_basis` value.
+    ///
+    /// It is in the primitive UNI setting of ``uni_number``: it has the symmetry of
+    /// ``magnetic_operations_from_uni_number(uni_number, primitive=True)``.
     #[getter]
     pub fn prim_std_mag_cell(&self) -> PyCollinearMagneticCell {
         self.0.prim_std_mag_cell.clone().into()
@@ -336,6 +342,9 @@ impl PyMoyoNonCollinearMagneticDataset {
     /// Standardized magnetic cell.
     /// Its basis is right-handed for either input handedness and either `rotate_basis` value.
     ///
+    /// It is in the UNI setting of ``uni_number``: it has the symmetry of
+    /// ``magnetic_operations_from_uni_number(uni_number, primitive=False)``.
+    ///
     /// Uses the same pre-refinement coordinate convention as ``MoyoDataset.std_cell``.
     /// Magnetic moments are rotated by ``std_rotation_matrix``, then averaged under
     /// the magnetic group using the refined lattice. Lattice stretch is not applied
@@ -371,6 +380,9 @@ impl PyMoyoNonCollinearMagneticDataset {
     // ------------------------------------------------------------------------
     /// Primitive standardized magnetic cell.
     /// Its basis is right-handed for either input handedness and either `rotate_basis` value.
+    ///
+    /// It is in the primitive UNI setting of ``uni_number``: it has the symmetry of
+    /// ``magnetic_operations_from_uni_number(uni_number, primitive=True)``.
     #[getter]
     pub fn prim_std_mag_cell(&self) -> PyNonCollinearMagneticCell {
         self.0.prim_std_mag_cell.clone().into()

@@ -296,6 +296,22 @@ $$
 \end{pmatrix}.
 $$
 
+## Standardized magnetic cells
+
+Magnetic datasets return `std_mag_cell` and `prim_std_mag_cell` in the UNI setting of the identified `uni_number`, which is its BNS setting.
+The target operations are those of `magnetic_operations_from_uni_number(uni_number, primitive)`, with `primitive=false` for `std_mag_cell` and `primitive=true` for `prim_std_mag_cell`.
+
+Every target magnetic operation must satisfy the [returned-cell specification](#returned-cell-specification) for its rotation and translation parts.
+In addition, acting on the magnetic moment of site $i$ with the operation, including its time reversal and following the `action` given to the dataset, must give the magnetic moment of site $\pi(i)$.
+
+The lattice and positions are standardized as for the reference space group of the UNI setting: the family space group for type-I, II, and III magnetic space groups, and the maximal space subgroup for type-IV ones.
+The forms of the [conventional](#conventional-standardized-cell) and [primitive](#primitive-standardized-cell) cells above apply with the lattice system and centering of that space group.
+The basis selection is restricted further, because a change of basis that keeps the reference space group can still exchange primed and unprimed operations or move the anti-translation.
+
+- Monoclinic and orthorhombic: the [basis-selection](#basis-selection-notes) rules choose only among the candidates that also map the magnetic space group onto itself.
+- Triclinic type IV ($P\sb{S}1$ and $P\sb{S}\bar{1}$): the anti-translation is $\mathbf{c}/2$, which the Niggli-reduced basis does not satisfy in general. If it does not, moyo takes the basis with the smallest $a + b + c$, then the lexicographically smallest $(a, b, c)$, among the bases with this anti-translation whose vectors have coefficients $-1$, $0$, or $1$ in the Niggli-reduced basis.
+- Other cases: no further restriction.
+
 [^setting]: That being said, the order of the Hall symbols are the same as Table A1.4.2.7 in International Tables for Crystallography Volume B (2010).
 
 [^std-cell-2]: Applied regardless of `rotate_basis` value.
