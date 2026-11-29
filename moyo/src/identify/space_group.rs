@@ -10,7 +10,7 @@ use crate::base::{
     UnimodularTransformation, project_rotations,
 };
 use crate::data::{
-    ArithmeticNumber, GeometricCrystalClass, HallNumber, HallSymbol, Number,
+    ArithmeticNumber, Centering, GeometricCrystalClass, HallNumber, HallSymbol, Number,
     PointGroupRepresentative, Setting, arithmetic_crystal_class_entry, hall_symbol_entry,
 };
 use crate::math::SNF;
@@ -52,7 +52,9 @@ impl SpaceGroup {
             let db_prim_generators = hall_symbol.primitive_generators();
 
             // Try several correction transformation matrices for monoclinic and orthorhombic
-            for trans_mat_corr in correction_transformation_matrices(entry.arithmetic_number) {
+            for trans_mat_corr in
+                correction_transformation_matrices(entry.arithmetic_number, hall_symbol.centering)
+            {
                 let trans_mat = point_group.prim_trans_mat * trans_mat_corr;
                 if let Some(origin_shift) =
                     match_origin_shift(prim_operations, &trans_mat, &db_prim_generators, epsilon)
@@ -115,8 +117,11 @@ impl SpaceGroup {
     }
 }
 
+/// Candidate transformations from the primitive basis of the arithmetic crystal class
+/// representative to the primitive basis of a Hall setting with `hall_centering`.
 fn correction_transformation_matrices(
     arithmetic_number: ArithmeticNumber,
+    hall_centering: Centering,
 ) -> Vec<UnimodularLinear> {
     let geometric_crystal_class = arithmetic_crystal_class_entry(arithmetic_number)
         .unwrap()
@@ -126,7 +131,9 @@ fn correction_transformation_matrices(
     let convs = match geometric_crystal_class {
         // Monoclinic crystal system
         GeometricCrystalClass::C2 | GeometricCrystalClass::C1h | GeometricCrystalClass::C2h => {
-            vec![
+            // Changes of the basis vectors normal to the unique axis b. Translations and
+            // centerings are half-integral, so the six classes modulo 2 suffice.
+            let cell_choices = [
                 UnimodularLinear::identity(),
                 // b2 to b1
                 UnimodularLinear::new(
@@ -140,7 +147,37 @@ fn correction_transformation_matrices(
                     0, 1, 0, //
                     -1, 0, 0, //
                 ),
-            ]
+            ];
+            // c-ba
+            let swap = UnimodularLinear::new(
+                0, 0, 1, //
+                0, -1, 0, //
+                1, 0, 0, //
+            );
+            let in_plane = cell_choices
+                .iter()
+                .copied()
+                .chain(cell_choices.iter().map(|cell_choice| cell_choice * swap));
+            // Unique axis b, c, and a
+            let unique_axes = [
+                UnimodularLinear::identity(),
+                // cab
+                UnimodularLinear::new(
+                    0, 0, 1, //
+                    1, 0, 0, //
+                    0, 1, 0, //
+                ),
+                // bca
+                UnimodularLinear::new(
+                    0, 1, 0, //
+                    0, 0, 1, //
+                    1, 0, 0, //
+                ),
+            ];
+            unique_axes
+                .iter()
+                .flat_map(|unique_axis| in_plane.clone().map(move |m| m * unique_axis))
+                .collect()
         }
         // Orthorhombic crystal system
         GeometricCrystalClass::D2 | GeometricCrystalClass::C2v | GeometricCrystalClass::D2h => {
@@ -193,17 +230,24 @@ fn correction_transformation_matrices(
         _ => vec![UnimodularLinear::identity()],
     };
 
-    // primitive -> conventional -> conventional(standard) -> primitive
+    // primitive -> conventional -> conventional(Hall setting) -> primitive.
+    // A Hall setting may be centered differently from the representative (e.g. A or B
+    // instead of C), or share its primitive basis (rhombohedral axes).
     let point_group = PointGroupRepresentative::from_arithmetic_crystal_class(arithmetic_number);
     let centering = point_group.centering;
-    let corrections: Vec<UnimodularLinear> = convs
-        .iter()
-        .map(|trans_corr| {
-            let corr = (centering.linear() * trans_corr).map(|e| e as f64) * centering.inverse();
-            corr.map(|e| e.round() as i32)
-        })
-        .filter(|corr| corr.map(|e| e as f64).determinant().round() as i32 == 1)
-        .collect();
+    let mut corrections: Vec<UnimodularLinear> = vec![];
+    for to_primitive in [centering, hall_centering].map(|centering| centering.inverse()) {
+        for trans_corr in convs.iter() {
+            let corr = (centering.linear() * trans_corr).map(|e| e as f64) * to_primitive;
+            let rounded = corr.map(|e| e.round() as i32);
+            if (corr - rounded.map(|e| e as f64)).abs().max() < 1e-8
+                && corr.determinant().round() as i32 == 1
+                && !corrections.contains(&rounded)
+            {
+                corrections.push(rounded);
+            }
+        }
+    }
     corrections
 }
 
@@ -321,13 +365,14 @@ mod tests {
 
         // The correction transformation matrices should change the group into P1c1, P1a1, and P1n1
         let entry = hall_symbol_entry(hall_number).unwrap();
-        let corrections = correction_transformation_matrices(entry.arithmetic_number);
+        let corrections =
+            correction_transformation_matrices(entry.arithmetic_number, hall_symbol.centering);
         let expects = vec![
             vector![0.0, 0.0, 0.5],
             vector![0.5, 0.0, 0.0],
             vector![-0.5, 0.0, -0.5],
         ];
-        for (i, corr) in corrections.iter().enumerate() {
+        for (corr, expect) in corrections.iter().zip(&expects) {
             let corr_prim_operations =
                 UnimodularTransformation::from_linear(*corr).transform_operations(&prim_operations);
 
@@ -340,7 +385,35 @@ mod tests {
                 0, -1, 0;
                 0, 0, 1;
             ];
-            assert_relative_eq!(*hm_translations.get(&r).unwrap(), expects[i]);
+            assert_relative_eq!(*hm_translations.get(&r).unwrap(), *expect);
+        }
+    }
+
+    #[test]
+    fn test_identify_space_group_with_hall_number() {
+        for hall_number in 1..=530 {
+            let hall_symbol = HallSymbol::from_hall_number(hall_number).unwrap();
+            let prim_operations = hall_symbol.primitive_traverse();
+
+            let space_group =
+                SpaceGroup::new(&prim_operations, Setting::HallNumber(hall_number), 1e-8)
+                    .unwrap_or_else(|_| panic!("Hall number {hall_number} is rejected"));
+            assert_eq!(space_group.hall_number, hall_number);
+
+            // The transformation maps the operations onto themselves
+            let transformed_prim_operations = space_group
+                .transformation
+                .transform_operations(&prim_operations);
+            assert_eq!(transformed_prim_operations.len(), prim_operations.len());
+            for operation in transformed_prim_operations.iter() {
+                let expect = prim_operations
+                    .iter()
+                    .find(|other| other.rotation == operation.rotation)
+                    .unwrap();
+                let mut diff = expect.translation - operation.translation;
+                diff -= diff.map(|e| e.round()); // in [-0.5, 0.5]
+                assert_relative_eq!(diff, vector![0.0, 0.0, 0.0])
+            }
         }
     }
 
