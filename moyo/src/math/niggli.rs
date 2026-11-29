@@ -26,7 +26,7 @@ pub fn niggli_reduce(basis: &Matrix3<f64>) -> (Matrix3<f64>, Matrix3<i32>) {
             8 => step8(&params, &mut trans_mat),
             _ => unreachable!(),
         };
-        reduced_basis = basis * trans_mat.map(|e| e as f64);
+        reduced_basis = transform_basis(basis, &trans_mat);
 
         if branch && (step == 2 || step == 5 || step == 6 || step == 7 || step == 8) {
             step = 1;
@@ -389,6 +389,73 @@ fn sign(x: f64) -> i32 {
     }
 }
 
+/// Return `basis * trans_mat`, each entry computed as if in twice the working precision and
+/// rounded back.
+///
+/// For a heavily sheared basis, the entries of `basis` and `trans_mat` are large and cancel in
+/// the product. The rounding error of a plain product then depends on `trans_mat` and can reach
+/// `EPS` in the Niggli parameters, so that cells related by an exact identity (e.g. xi -> xi - 2B
+/// in Step 5) are compared inconsistently and the reduction cycles.
+///
+/// Each entry is a dot product x^T y of length n = 3, computed by Algorithm 5.3 (Dot2) of
+/// T. Ogita, S. M. Rump, and S. Oishi, "Accurate Sum and Dot Product",
+/// SIAM Journal on Scientific Computing 26(6), 1955-1988 (2005).
+///
+/// Dot2 rests on error-free transformations: the rounding error of a floating-point sum or
+/// product is itself a floating-point number, and `two_sum` and `two_product` return it next to
+/// the rounded result. Dot2 accumulates the rounded products in `p`, which is therefore the plain
+/// floating-point dot product, and accumulates in `s` the errors that the plain evaluation
+/// discards: `r` from each product and `q` from each addition to `p`. Only the additions into `s`
+/// and the final `p + s` round, and they act on terms smaller than `p` by a factor of about
+/// `f64::EPSILON`.
+///
+/// With eps = 2^-53 and gamma_n = n eps / (1 - n eps), Proposition 5.5 of the paper bounds the
+/// result, if no underflow occurs, by
+///
+/// ```text
+/// |res - x^T y| <= eps |x^T y| + gamma_n^2 |x|^T |y|,
+/// ```
+///
+/// whereas the plain dot product is bounded by gamma_n |x|^T |y|. Cancellation makes |x|^T |y|
+/// much larger than |x^T y|: for the basis of <https://github.com/spglib/moyo/issues/532> it is
+/// about 1e7 for entries of magnitude 10, so the bound drops from about 3e-9 to about 1e-24, far
+/// below the rounding of the entry itself.
+///
+/// The conversion of `trans_mat` to `f64` is exact.
+fn transform_basis(basis: &Matrix3<f64>, trans_mat: &Matrix3<i32>) -> Matrix3<f64> {
+    Matrix3::from_fn(|i, j| {
+        let (mut p, mut s) = two_product(basis[(i, 0)], trans_mat[(0, j)] as f64);
+        for k in 1..3 {
+            let (h, r) = two_product(basis[(i, k)], trans_mat[(k, j)] as f64);
+            let (next_p, q) = two_sum(p, h);
+            p = next_p;
+            s += q + r;
+        }
+        p + s
+    })
+}
+
+/// Return `(x, y)` with `x = fl(a + b)` and `x + y = a + b` exactly.
+///
+/// Algorithm 3.1 (TwoSum) of Ogita, Rump, and Oishi, due to Knuth. It needs no branch and no
+/// ordering of `|a|` and `|b|`.
+fn two_sum(a: f64, b: f64) -> (f64, f64) {
+    let x = a + b;
+    let z = x - a;
+    let y = (a - (x - z)) + (b - z);
+    (x, y)
+}
+
+/// Return `(x, y)` with `x = fl(a * b)` and `x + y = a * b` exactly, if no underflow occurs.
+///
+/// Algorithm 3.5 (TwoProductFMA) of Ogita, Rump, and Oishi. A fused multiply-add rounds the exact
+/// `a * b - x` once, and that value is representable, so it is returned without error.
+fn two_product(a: f64, b: f64) -> (f64, f64) {
+    let x = a * b;
+    let y = a.mul_add(b, -x);
+    (x, y)
+}
+
 #[cfg(test)]
 mod tests {
     use nalgebra::Matrix3;
@@ -465,6 +532,47 @@ mod tests {
         .transpose();
         let (reduced_basis, _) = niggli_reduce(&basis);
         assert!(is_niggli_reduced(&reduced_basis));
+    }
+
+    #[test]
+    fn test_niggli_reduction_sheared_tetragonal() {
+        // https://github.com/spglib/moyo/issues/532
+        // Primitive tetragonal lattice (a = 2 sqrt(2), c = 20 sqrt(2)) in a heavily sheared basis
+        let mut basis = matrix![
+            2.0, 0.0, 0.0;
+            12.0, 2.0, 0.0;
+            -20.0, 14.0, 20.0;
+        ]
+        .transpose()
+            * 2f64.sqrt();
+        // Unimodular change of basis: add k times column i to column j
+        for (i, j, k) in [
+            (2, 0, -3.0),
+            (0, 1, 3.0),
+            (0, 2, -3.0),
+            (2, 0, -3.0),
+            (2, 0, -1.0),
+            (0, 2, -2.0),
+        ] {
+            let shifted = basis.column(j) + k * basis.column(i);
+            basis.set_column(j, &shifted);
+        }
+
+        let (reduced_basis, trans_mat) = niggli_reduce(&basis);
+        assert!(is_niggli_reduced(&reduced_basis));
+        assert_relative_eq!(
+            basis * trans_mat.map(|e| e as f64),
+            reduced_basis,
+            epsilon = 1e-8
+        );
+
+        let params = NiggliParameters::new(&reduced_basis);
+        assert_relative_eq!(params.a, 8.0, epsilon = 1e-6);
+        assert_relative_eq!(params.b, 8.0, epsilon = 1e-6);
+        assert_relative_eq!(params.c, 800.0, epsilon = 1e-6);
+        assert_relative_eq!(params.xi, 0.0, epsilon = 1e-6);
+        assert_relative_eq!(params.eta, 0.0, epsilon = 1e-6);
+        assert_relative_eq!(params.zeta, 0.0, epsilon = 1e-6);
     }
 
     #[test]
