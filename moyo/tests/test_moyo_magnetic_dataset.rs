@@ -571,41 +571,55 @@ fn check_type4_position_refinement<M: MagneticMoment>(
                 for multiplicity in multiplicities {
                     assert_eq!(multiplicity * prim_cell.num_atoms(), conv_cell.num_atoms());
                 }
-                for (cell, primitive) in [
-                    (&dataset.std_mag_cell, false),
-                    (&dataset.prim_std_mag_cell, true),
-                ] {
-                    let target =
-                        magnetic_operations_from_uni_number(uni_number, primitive).unwrap();
-                    for operation in target {
-                        let mut visited = vec![false; cell.num_atoms()];
-                        let cart_rotation =
-                            operation.operation.cartesian_rotation(&cell.cell.lattice);
-                        for (i, position) in cell.cell.positions.iter().enumerate() {
-                            let image = operation.operation.rotation.map(f64::from) * position
-                                + operation.operation.translation;
-                            let j = cell.cell.positions.iter().enumerate().find_map(|(j, target)| {
-                                let delta = image - target;
-                                (cell.cell.numbers[i] == cell.cell.numbers[j]
-                                    && (delta - delta.map(f64::round)).norm() < 1e-12).then_some(j)
-                            }).unwrap_or_else(|| panic!(
-                                "UNI {uni_number}, handedness {handedness}, perturbation {perturbation}, rotate_basis {rotate_basis}, primitive {primitive}: {operation:?}; linear {:?}; origin {:?}",
-                                dataset.std_linear, dataset.std_origin_shift,
-                            ));
-                            assert!(!visited[j]);
-                            visited[j] = true;
-                            assert!(
-                                cell.magnetic_moments[i]
-                                    .act_magnetic_operation(
-                                        &cart_rotation,
-                                        operation.time_reversal,
-                                        action,
-                                    )
-                                    .is_close(&cell.magnetic_moments[j], 1e-12)
-                            );
-                        }
-                    }
-                }
+                assert_uni_setting(&dataset, action);
+            }
+        }
+    }
+}
+
+/// Check that the standardized magnetic cells have the symmetry of the database
+/// representative of `dataset.uni_number`
+fn assert_uni_setting<M: MagneticMoment>(
+    dataset: &MoyoMagneticDataset<M>,
+    action: RotationMagneticMomentAction,
+) {
+    let uni_number = dataset.uni_number;
+    for (cell, primitive) in [
+        (&dataset.std_mag_cell, false),
+        (&dataset.prim_std_mag_cell, true),
+    ] {
+        let target = magnetic_operations_from_uni_number(uni_number, primitive).unwrap();
+        for operation in target {
+            let mut visited = vec![false; cell.num_atoms()];
+            let cart_rotation = operation.operation.cartesian_rotation(&cell.cell.lattice);
+            for (i, position) in cell.cell.positions.iter().enumerate() {
+                let image = operation.operation.rotation.map(f64::from) * position
+                    + operation.operation.translation;
+                let j = cell
+                    .cell
+                    .positions
+                    .iter()
+                    .enumerate()
+                    .find_map(|(j, target)| {
+                        let delta = image - target;
+                        (cell.cell.numbers[i] == cell.cell.numbers[j]
+                            && (delta - delta.map(f64::round)).norm() < 1e-12)
+                            .then_some(j)
+                    })
+                    .unwrap_or_else(|| {
+                        panic!(
+                            "UNI {uni_number}, primitive {primitive}: {operation:?}; linear {:?}; origin {:?}",
+                            dataset.std_linear, dataset.std_origin_shift,
+                        )
+                    });
+                assert!(!visited[j]);
+                visited[j] = true;
+                assert!(
+                    cell.magnetic_moments[i]
+                        .act_magnetic_operation(&cart_rotation, operation.time_reversal, action)
+                        .is_close(&cell.magnetic_moments[j], 1e-12),
+                    "UNI {uni_number}, primitive {primitive}: {operation:?}",
+                );
             }
         }
     }
