@@ -26,7 +26,7 @@ pub fn niggli_reduce(basis: &Matrix3<f64>) -> (Matrix3<f64>, Matrix3<i32>) {
             8 => step8(&params, &mut trans_mat),
             _ => unreachable!(),
         };
-        reduced_basis = basis * trans_mat.map(|e| e as f64);
+        reduced_basis = transform_basis(basis, &trans_mat);
 
         if branch && (step == 2 || step == 5 || step == 6 || step == 7 || step == 8) {
             step = 1;
@@ -389,6 +389,32 @@ fn sign(x: f64) -> i32 {
     }
 }
 
+/// Return `basis * trans_mat` with each entry rounded from a twice-working-precision dot product
+/// (Ogita, Rump, and Oishi, SIAM Journal on Scientific Computing 26, 1955 (2005)).
+///
+/// For a heavily sheared basis, the entries of `basis` and `trans_mat` are large and cancel in
+/// the product. The rounding error of a plain product then depends on `trans_mat` and can reach
+/// `EPS` in the Niggli parameters, so that cells related by an exact identity (e.g. xi -> xi - 2B
+/// in Step 5) are compared inconsistently and the reduction cycles.
+fn transform_basis(basis: &Matrix3<f64>, trans_mat: &Matrix3<i32>) -> Matrix3<f64> {
+    Matrix3::from_fn(|i, j| {
+        let mut sum = 0.0;
+        let mut compensation = 0.0;
+        for k in 0..3 {
+            let x = basis[(i, k)];
+            let y = trans_mat[(k, j)] as f64;
+            let prod = x * y;
+            let prod_err = x.mul_add(y, -prod);
+            let next = sum + prod;
+            let tmp = next - sum;
+            let sum_err = (sum - (next - tmp)) + (prod - tmp);
+            sum = next;
+            compensation += prod_err + sum_err;
+        }
+        sum + compensation
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use nalgebra::Matrix3;
@@ -465,6 +491,47 @@ mod tests {
         .transpose();
         let (reduced_basis, _) = niggli_reduce(&basis);
         assert!(is_niggli_reduced(&reduced_basis));
+    }
+
+    #[test]
+    fn test_niggli_reduction_sheared_tetragonal() {
+        // https://github.com/spglib/moyo/issues/532
+        // Primitive tetragonal lattice (a = 2 sqrt(2), c = 20 sqrt(2)) in a heavily sheared basis
+        let mut basis = matrix![
+            2.0, 0.0, 0.0;
+            12.0, 2.0, 0.0;
+            -20.0, 14.0, 20.0;
+        ]
+        .transpose()
+            * 2f64.sqrt();
+        // Unimodular change of basis: add k times column i to column j
+        for (i, j, k) in [
+            (2, 0, -3.0),
+            (0, 1, 3.0),
+            (0, 2, -3.0),
+            (2, 0, -3.0),
+            (2, 0, -1.0),
+            (0, 2, -2.0),
+        ] {
+            let shifted = basis.column(j) + k * basis.column(i);
+            basis.set_column(j, &shifted);
+        }
+
+        let (reduced_basis, trans_mat) = niggli_reduce(&basis);
+        assert!(is_niggli_reduced(&reduced_basis));
+        assert_relative_eq!(
+            basis * trans_mat.map(|e| e as f64),
+            reduced_basis,
+            epsilon = 1e-8
+        );
+
+        let params = NiggliParameters::new(&reduced_basis);
+        assert_relative_eq!(params.a, 8.0, epsilon = 1e-6);
+        assert_relative_eq!(params.b, 8.0, epsilon = 1e-6);
+        assert_relative_eq!(params.c, 800.0, epsilon = 1e-6);
+        assert_relative_eq!(params.xi, 0.0, epsilon = 1e-6);
+        assert_relative_eq!(params.eta, 0.0, epsilon = 1e-6);
+        assert_relative_eq!(params.zeta, 0.0, epsilon = 1e-6);
     }
 
     #[test]
