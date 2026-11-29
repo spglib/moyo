@@ -256,6 +256,9 @@ class MoyoCollinearMagneticDataset:
 
         Its basis is right-handed for either input handedness and either ``rotate_basis`` value.
 
+        It is in the UNI setting of ``uni_number``: it has the symmetry of
+        ``magnetic_operations_from_uni_number(uni_number, primitive=False)``.
+
         Uses the same pre-refinement coordinate convention as ``MoyoDataset.std_cell``.
         Magnetic moments are rotated by ``std_rotation_matrix``, then averaged under
         the magnetic group using the refined lattice. Lattice stretch is not applied
@@ -282,6 +285,9 @@ class MoyoCollinearMagneticDataset:
         """Primitive standardized magnetic cell.
 
         Its basis is right-handed for either input handedness and either ``rotate_basis`` value.
+
+        It is in the primitive UNI setting of ``uni_number``: it has the symmetry of
+        ``magnetic_operations_from_uni_number(uni_number, primitive=True)``.
 
         Uses ``prim_std_linear`` and ``prim_std_origin_shift`` with the same
         pre-refinement coordinate convention as ``std_mag_cell``.
@@ -491,6 +497,9 @@ class MoyoNonCollinearMagneticDataset:
 
         Its basis is right-handed for either input handedness and either ``rotate_basis`` value.
 
+        It is in the UNI setting of ``uni_number``: it has the symmetry of
+        ``magnetic_operations_from_uni_number(uni_number, primitive=False)``.
+
         Uses the same pre-refinement coordinate convention as ``MoyoDataset.std_cell``.
         Magnetic moments are rotated by ``std_rotation_matrix``, then averaged under
         the magnetic group using the refined lattice. Lattice stretch is not applied
@@ -517,6 +526,9 @@ class MoyoNonCollinearMagneticDataset:
         """Primitive standardized magnetic cell.
 
         Its basis is right-handed for either input handedness and either ``rotate_basis`` value.
+
+        It is in the primitive UNI setting of ``uni_number``: it has the symmetry of
+        ``magnetic_operations_from_uni_number(uni_number, primitive=True)``.
 
         Uses ``prim_std_linear`` and ``prim_std_origin_shift`` with the same
         pre-refinement coordinate convention as ``std_mag_cell``.

@@ -46,6 +46,8 @@ pub struct MoyoCollinearMagneticDataset {
     // ------------------------------------------------------------------------
     /// Standardized magnetic cell
     /// Its basis is right-handed for either input handedness and either `rotate_basis` value.
+    /// It is in the UNI setting of `uni_number`: it has the symmetry of
+    /// `moyo_magnetic_operations_from_uni_number(uni_number, false)`.
     pub std_mag_cell: MoyoCollinearMagneticCell,
     /// Linear part of the transformation from the input magnetic cell to `std_mag_cell`.
     /// Its determinant has the same sign as the input basis determinant.
@@ -60,6 +62,8 @@ pub struct MoyoCollinearMagneticDataset {
     // ------------------------------------------------------------------------
     /// Primitive standardized magnetic cell
     /// Its basis is right-handed for either input handedness and either `rotate_basis` value.
+    /// It is in the primitive UNI setting of `uni_number`: it has the symmetry of
+    /// `moyo_magnetic_operations_from_uni_number(uni_number, true)`.
     pub prim_std_mag_cell: MoyoCollinearMagneticCell,
     /// Linear part of the transformation from the input magnetic cell to `prim_std_mag_cell`.
     /// Its determinant has the same sign as the input basis determinant.
@@ -147,6 +151,8 @@ pub struct MoyoNonCollinearMagneticDataset {
     // ------------------------------------------------------------------------
     /// Standardized magnetic cell
     /// Its basis is right-handed for either input handedness and either `rotate_basis` value.
+    /// It is in the UNI setting of `uni_number`: it has the symmetry of
+    /// `moyo_magnetic_operations_from_uni_number(uni_number, false)`.
     pub std_mag_cell: MoyoNonCollinearMagneticCell,
     /// Linear part of the transformation from the input magnetic cell to `std_mag_cell`.
     /// Its determinant has the same sign as the input basis determinant.
@@ -161,6 +167,8 @@ pub struct MoyoNonCollinearMagneticDataset {
     // ------------------------------------------------------------------------
     /// Primitive standardized magnetic cell
     /// Its basis is right-handed for either input handedness and either `rotate_basis` value.
+    /// It is in the primitive UNI setting of `uni_number`: it has the symmetry of
+    /// `moyo_magnetic_operations_from_uni_number(uni_number, true)`.
     pub prim_std_mag_cell: MoyoNonCollinearMagneticCell,
     /// Linear part of the transformation from the input magnetic cell to `prim_std_mag_cell`.
     /// Its determinant has the same sign as the input basis determinant.

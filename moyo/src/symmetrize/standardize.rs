@@ -5,8 +5,8 @@ use super::conventional_coordinate_system::ConventionalCoordinateSystem;
 use super::symmetrization::{symmetrize_lattice, symmetrize_positions};
 use super::wyckoff::{assign_wyckoffs_by_orbit, group_sites_by_orbit, match_wyckoff_coordinates};
 use crate::base::{
-    Cell, MoyoError, Operations, Permutation, Transformation, UnimodularTransformation,
-    project_rotations,
+    Cell, MoyoError, Operations, Permutation, Transformation, UnimodularLinear,
+    UnimodularTransformation, project_rotations,
 };
 use crate::data::{HallNumber, WyckoffPosition, iter_wyckoff_positions};
 use crate::identify::SpaceGroup;
@@ -57,18 +57,27 @@ impl StandardizedCell {
     /// Standardize the input **primitive** cell.
     /// See [`Self`] for the returned-cell specification.
     ///
+    /// `keeps_setting` restricts the choice of basis further than the Hall setting does,
+    /// as described in [`ConventionalCoordinateSystem::new`].
+    ///
     /// Returns [`MoyoError::StandardizationError`] if lattice refinement fails.
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         prim_cell: &Cell,
         prim_operations: &Operations,
         prim_permutations: &[Permutation],
         space_group: &SpaceGroup,
+        keeps_setting: &dyn Fn(&UnimodularLinear) -> bool,
         symprec: f64,
         epsilon: f64,
         rotate_basis: bool,
     ) -> Result<Self, MoyoError> {
-        let coordinate_system =
-            ConventionalCoordinateSystem::new(&prim_cell.lattice, space_group, epsilon)?;
+        let coordinate_system = ConventionalCoordinateSystem::new(
+            &prim_cell.lattice,
+            space_group,
+            keeps_setting,
+            epsilon,
+        )?;
         let (
             prim_std_cell,
             prim_std_permutations,
@@ -404,7 +413,7 @@ mod tests {
                     }
                 }
                 let standardize = |rotate_basis| {
-                    StandardizedCell::new(&input, &operations, &permutations, &space_group, 1e-2, 1e-2, rotate_basis)
+                    StandardizedCell::new(&input, &operations, &permutations, &space_group, &|_| true, 1e-2, 1e-2, rotate_basis)
                         .unwrap_or_else(|error| panic!("Hall {hall_number}, handedness {handedness}, perturbed {perturbed}: {error}"))
                 };
                 let unrotated = standardize(false);

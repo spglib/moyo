@@ -11,6 +11,7 @@ Unlisted patch versions (e.g. v0.7.1, v0.7.3, v0.7.6, v0.7.7) contain only depen
 ### moyo
 
 - Fix `Setting::HallNumber` rejecting 136 of the 530 Hall numbers with `SpaceGroupTypeIdentificationError`, even for a structure given in that setting. Monoclinic settings with unique axis a or c or a non-default cell choice, and A- or B-centered orthorhombic settings, are now identified (#530, #534).
+- Fix `std_mag_cell` and `prim_std_mag_cell` of `MoyoMagneticDataset` not being in the UNI setting for some triclinic, monoclinic, and orthorhombic magnetic space groups, depending on the axis lengths. Both cells now always have the symmetry of `magnetic_operations_from_uni_number(uni_number, primitive)`. For the triclinic type-IV groups (UNI 3 and 7), whose anti-translation is `c/2`, the cell is the one with the minimum `a + b + c` under this constraint instead of the Niggli-reduced cell when the two differ (#531, #541).
 
 ## v0.22.2 - 2026-11-25
 
