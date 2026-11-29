@@ -309,7 +309,7 @@ The forms of the [conventional](#conventional-standardized-cell) and [primitive]
 The basis selection is restricted further, because a change of basis that keeps the reference space group can still exchange primed and unprimed operations or move the anti-translation.
 
 - Monoclinic and orthorhombic: the [basis-selection](#basis-selection-notes) rules choose only among the candidates that also map the magnetic space group onto itself.
-- Triclinic type IV ($P\sb{S}1$ and $P\sb{S}\bar{1}$): the anti-translation is $\mathbf{c}/2$, which the Niggli-reduced basis does not satisfy in general. If it does not, moyo takes the basis with the smallest $a + b + c$, then the lexicographically smallest $(a, b, c)$, among the bases with this anti-translation whose vectors have coefficients $-1$, $0$, or $1$ in the Niggli-reduced basis.
+- Triclinic type IV ($P\sb{S}1$ and $P\sb{S}\bar{1}$): the anti-translation is $\mathbf{c}/2$, which the Niggli-reduced basis does not satisfy in general. The standardized cell is the Buerger cell under this constraint: among the bases with this anti-translation, the one with the minimum $a + b + c$, and then the lexicographically smallest $(a, b, c)$, hence $a \le b$. It is the Niggli-reduced basis whenever that satisfies the constraint.
 - Other cases: no further restriction.
 
 [^setting]: That being said, the order of the Hall symbols are the same as Table A1.4.2.7 in International Tables for Crystallography Volume B (2010).

@@ -137,9 +137,27 @@ impl ConventionalCoordinateSystem {
 /// Niggli reduction for distorted triclinic lattice systems is numerically so challenging.
 /// Thus, we skip checking reduction condition.
 ///
-/// If `keeps_setting` rejects the Niggli-reduced basis, choose the accepted basis with the
-/// smallest `a + b + c` (then the lexicographically shortest `(a, b, c)`) among those with
-/// coefficients -1, 0, or 1 in the Niggli-reduced basis.
+/// The standardized cell is the Buerger cell under the constraint `keeps_setting`: among
+/// the accepted bases, the one with the minimum `a + b + c`, and then the
+/// lexicographically shortest `(a, b, c)`. The Niggli-reduced cell is an unconstrained
+/// Buerger cell with `a <= b <= c`, so it is taken whenever it is accepted, in
+/// particular for every non-magnetic space group.
+///
+/// Otherwise the constraint comes from a type-IV magnetic space group and fixes the
+/// class of `c` modulo twice the lattice (`c / 2` is the anti-translation). Then it is
+/// sufficient to search the coefficients -1, 0, and 1 with respect to the Niggli-reduced
+/// basis `(a0, b0, c0)`. Let `v` be a shortest vector of the class. It is a Voronoi
+/// vector, and those have coefficients -1, 0, or 1 in a reduced basis of three
+/// dimensions (P. Q. Nguyen and D. Stehle, "Low-dimensional lattice basis reduction
+/// revisited", ACM Trans. Algorithms 5, 46 (2009)).
+/// - If the `c0` coefficient of `v` is odd, it is +-1, so `(a0, b0, v)` is a basis. It is
+///   optimal because `c` is not shorter than `v` and `a`, `b` are bounded by the first
+///   two successive minima `|a0|`, `|b0|`.
+/// - If it is even, it is zero. When `v` is `+-a0` or `+-b0`, a permutation of
+///   `(a0, b0, c0)` attains the unconstrained minimum. When `v` is `a0 +- b0`, either `a`
+///   or `b` lies outside the plane of `a0` and `b0` and is not shorter than the third
+///   successive minimum `|c0|`, while the other is not shorter than `|a0|`. The basis
+///   `(a0, c0, v)` attains this bound.
 fn standardize_triclinic_cell(
     lattice: &Lattice,
     transformation_to_prim_std: &UnimodularTransformation,
@@ -181,8 +199,11 @@ fn standardize_triclinic_cell(
 mod tests {
     use nalgebra::{Vector3, matrix, vector};
 
-    use super::ConventionalCoordinateSystem;
-    use crate::base::{Lattice, UnimodularTransformation};
+    use itertools::Itertools;
+
+    use super::super::conventional_cell::lexicographic_less;
+    use super::{ConventionalCoordinateSystem, standardize_triclinic_cell};
+    use crate::base::{Lattice, UnimodularLinear, UnimodularTransformation};
     use crate::data::{Centering, HallSymbol};
     use crate::identify::SpaceGroup;
 
@@ -297,6 +318,58 @@ mod tests {
             let mut diff = operation.translation - target.translation;
             diff -= diff.map(|x| x.round());
             assert_relative_eq!(diff, Vector3::zeros(), epsilon = 1e-8);
+        }
+    }
+
+    #[rstest::rstest]
+    #[case::kept(matrix![1, 0, 0; 0, 1, 0; 0, 0, 1])]
+    #[case::along_a(matrix![0, 0, 1; 1, 0, 0; 0, 1, 0])]
+    #[case::along_b(matrix![0, 1, 0; 0, 0, 1; 1, 0, 0])]
+    #[case::ab_face(matrix![0, 0, 1; 1, 0, 1; 0, 1, 0])]
+    #[case::ac_face(matrix![1, 0, 1; 0, 1, 0; 0, 0, 1])]
+    #[case::bc_face(matrix![1, 0, 0; 0, 1, 1; 0, 0, 1])]
+    #[case::body(matrix![1, 0, 1; 0, 1, 1; 0, 0, 1])]
+    fn test_triclinic_constrained_buerger_cell(#[case] shear: UnimodularLinear) {
+        // `c / 2` of `lattice` plays the role of an anti-translation: a basis keeps it
+        // iff its third axis is `c` modulo twice the lattice. `shear` places it at each
+        // non-zero class of the reduced basis.
+        let lattice =
+            UnimodularTransformation::from_linear(shear).transform_lattice(&Lattice::new(matrix![
+                4.0, 0.0, 0.0;
+                0.7, 5.0, 0.0;
+                -1.1, 1.3, 6.0;
+            ]));
+        let keeps_setting = |linear: &UnimodularLinear| {
+            linear
+                .column(2)
+                .iter()
+                .map(|e| e.rem_euclid(2))
+                .collect_vec()
+                == [0, 0, 1]
+        };
+        let key = |linear: &UnimodularLinear| {
+            let lc = UnimodularTransformation::from_linear(*linear)
+                .transform_lattice(&lattice)
+                .lattice_constant();
+            vec![lc[0] + lc[1] + lc[2], lc[0], lc[1], lc[2]]
+        };
+
+        let identity = UnimodularTransformation::from_linear(UnimodularLinear::identity());
+        let selected = standardize_triclinic_cell(&lattice, &identity, &keeps_setting).unwrap();
+        let selected_lattice = selected.transform_lattice(&lattice);
+        let selected_linear = (lattice.basis.try_inverse().unwrap() * selected_lattice.basis)
+            .map(|e| e.round() as i32);
+        assert!(keeps_setting(&selected_linear));
+
+        // No kept basis in a wider range of coefficients is better
+        let (_, niggli_linear) = lattice.unchecked_niggli_reduce();
+        let selected_key = key(&selected_linear);
+        for coefficients in (0..9).map(|_| -2..=2).multi_cartesian_product() {
+            let linear = niggli_linear * UnimodularLinear::from_iterator(coefficients);
+            if !keeps_setting(&linear) || linear.map(f64::from).determinant().round() != 1.0 {
+                continue;
+            }
+            assert!(!lexicographic_less(&key(&linear), &selected_key));
         }
     }
 }
