@@ -1,13 +1,15 @@
+use std::collections::HashMap;
+
 use itertools::izip;
 use nalgebra::Matrix3;
 
 use super::standardize::StandardizedCell;
 use super::symmetrization::symmetrize_positions;
 use crate::base::{
-    MagneticCell, MagneticMoment, MoyoError, Operation, Operations, Permutation,
-    RotationMagneticMomentAction, Transformation, UnimodularTransformation,
+    EPS, MagneticCell, MagneticMoment, MoyoError, Operation, Operations, Permutation,
+    RotationMagneticMomentAction, Transformation, UnimodularLinear, UnimodularTransformation,
 };
-use crate::data::{ConstructType, get_magnetic_space_group_type};
+use crate::data::{ConstructType, MagneticHallSymbol, UNINumber, get_magnetic_space_group_type};
 use crate::identify::{
     MagneticSpaceGroup, family_space_group_from_magnetic_space_group,
     primitive_maximal_space_subgroup_from_magnetic_space_group,
@@ -37,9 +39,12 @@ pub struct StandardizedMagneticCell<M: MagneticMoment> {
 
 impl<M: MagneticMoment> StandardizedMagneticCell<M> {
     /// Standardize the input **primitive** magnetic cell.
-    /// For triclinic magnetic space groups, Niggli reduction is performed.
+    /// The outputs are in the UNI setting of `magnetic_space_group.uni_number`.
+    /// For triclinic magnetic space groups, Niggli reduction is performed as far as
+    /// that setting allows.
     /// Type-IV positions are first refined under the anti-translation.
-    /// Lattice and positions follow [`StandardizedCell`]; magnetic moments are
+    /// Lattice and positions follow [`StandardizedCell`], whose choice of basis is
+    /// restricted to those keeping the magnetic space group; magnetic moments are
     /// rotated with its proper Cartesian rotation and averaged under the magnetic group.
     pub fn new(
         prim_mag_cell: &PrimitiveMagneticCell<M>,
@@ -94,6 +99,7 @@ impl<M: MagneticMoment> StandardizedMagneticCell<M> {
             &ref_prim_operations,
             &ref_prim_permutations,
             &ref_space_group,
+            &Self::keeps_magnetic_setting(magnetic_space_group.uni_number)?,
             symprec,
             epsilon,
             rotate_basis,
@@ -172,6 +178,50 @@ impl<M: MagneticMoment> StandardizedMagneticCell<M> {
             // Miscellaneous
             rotation_matrix: ref_std_cell.rotation_matrix,
             site_mapping: ref_std_cell.site_mapping.clone(),
+        })
+    }
+
+    /// Return a predicate on the linear part of a change of the primitive basis of the
+    /// UNI setting that keeps the reference space group. It tells whether the change
+    /// keeps the magnetic space group as well.
+    ///
+    /// The origin shift does not matter: a type-III group is kept if and only if every
+    /// rotation part keeps its time reversal, and a type-IV group if and only if the
+    /// anti-translation is kept modulo the lattice.
+    fn keeps_magnetic_setting(
+        uni_number: UNINumber,
+    ) -> Result<impl Fn(&UnimodularLinear) -> bool, MoyoError> {
+        let prim_mag_operations = MagneticHallSymbol::from_uni_number(uni_number)
+            .ok_or(MoyoError::MagneticStandardizationError)?
+            .primitive_traverse();
+        let construct_type = get_magnetic_space_group_type(uni_number)
+            .ok_or(MoyoError::MagneticStandardizationError)?
+            .construct_type;
+        let time_reversals = prim_mag_operations
+            .iter()
+            .map(|mops| (mops.operation.rotation, mops.time_reversal))
+            .collect::<HashMap<_, _>>();
+        let anti_translation = prim_mag_operations
+            .iter()
+            .find(|mops| mops.time_reversal && mops.operation.rotation == Matrix3::identity())
+            .map(|mops| mops.operation.translation);
+
+        Ok(move |linear: &UnimodularLinear| match construct_type {
+            ConstructType::Type1 | ConstructType::Type2 => true,
+            ConstructType::Type3 => {
+                let linear = linear.map(f64::from);
+                let linear_inv = linear.try_inverse().unwrap();
+                time_reversals.iter().all(|(rotation, time_reversal)| {
+                    let conjugated =
+                        (linear_inv * rotation.map(f64::from) * linear).map(|e| e.round() as i32);
+                    time_reversals.get(&conjugated) == Some(time_reversal)
+                })
+            }
+            ConstructType::Type4 => {
+                let anti_translation = anti_translation.unwrap();
+                let diff = linear.map(f64::from) * anti_translation - anti_translation;
+                (diff - diff.map(f64::round)).norm() < EPS
+            }
         })
     }
 

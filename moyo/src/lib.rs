@@ -239,6 +239,7 @@ impl MoyoDataset {
             &symmetry_search.operations,
             &symmetry_search.permutations,
             &space_group,
+            &|_| true,
             symprec,
             epsilon,
             rotate_basis,
@@ -832,6 +833,10 @@ pub struct MoyoMagneticDataset<M: MagneticMoment> {
     /// Standardized magnetic cell.
     /// Its basis is right-handed for either input handedness and either `rotate_basis` value.
     ///
+    /// It is in the UNI setting of [`Self::uni_number`]: it has the symmetry of
+    /// `magnetic_operations_from_uni_number(uni_number, false)`, as specified in
+    /// [standardized magnetic cells](https://spglib.github.io/moyo/standardization/#standardized-magnetic-cells).
+    ///
     /// Uses the same pre-refinement coordinate convention as [`MoyoDataset::std_cell`].
     /// Magnetic moments are rotated by `std_rotation_matrix`, then averaged under
     /// the magnetic group using the refined lattice. Lattice stretch is not applied
@@ -851,6 +856,9 @@ pub struct MoyoMagneticDataset<M: MagneticMoment> {
     // ------------------------------------------------------------------------
     /// Primitive standardized magnetic cell.
     /// Its basis is right-handed for either input handedness and either `rotate_basis` value.
+    ///
+    /// It is in the primitive UNI setting of [`Self::uni_number`]: it has the symmetry of
+    /// `magnetic_operations_from_uni_number(uni_number, true)`.
     ///
     /// Uses `prim_std_linear` and `prim_std_origin_shift` with the same
     /// pre-refinement coordinate convention as [`Self::std_mag_cell`].

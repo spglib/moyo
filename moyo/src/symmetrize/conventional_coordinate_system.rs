@@ -1,9 +1,12 @@
 use super::conventional_cell::{
-    AXIS_PERMUTATIONS3, monoclinic_candidate_corrections, monoclinic_rank_key,
+    AXIS_PERMUTATIONS3, lexicographic_less, monoclinic_candidate_corrections, monoclinic_rank_key,
     orthorhombic_rank_key, select_conventional_correction,
 };
+use itertools::Itertools;
+
 use crate::base::{
-    Lattice, Linear, MoyoError, Operations, Transformation, UnimodularTransformation,
+    Lattice, Linear, MoyoError, Operations, Transformation, UnimodularLinear,
+    UnimodularTransformation,
 };
 use crate::data::{HallSymbol, LatticeSystem, arithmetic_crystal_class_entry, hall_symbol_entry};
 use crate::identify::SpaceGroup;
@@ -40,9 +43,14 @@ impl ConventionalCoordinateSystem {
     /// ranked among admissible affine-normalizer corrections; other lattice
     /// systems use the identified transformation. `epsilon` is the tolerance for
     /// checking centering translations and matching origin shifts.
+    ///
+    /// `keeps_setting` restricts the basis further than the Hall setting does. It
+    /// receives the linear part of a change of the identified primitive basis, and
+    /// only changes it accepts are applied. It should accept the identity.
     pub fn new(
         prim_lattice: &Lattice,
         space_group: &SpaceGroup,
+        keeps_setting: &dyn Fn(&UnimodularLinear) -> bool,
         epsilon: f64,
     ) -> Result<Self, MoyoError> {
         let entry =
@@ -68,7 +76,11 @@ impl ConventionalCoordinateSystem {
         .transform_lattice(prim_lattice);
         let (prim_transformation, conv_trans_linear) = match lattice_system {
             LatticeSystem::Triclinic => (
-                standardize_triclinic_cell(prim_lattice, &space_group.transformation),
+                standardize_triclinic_cell(
+                    prim_lattice,
+                    &space_group.transformation,
+                    keeps_setting,
+                )?,
                 Linear::identity(),
             ),
             LatticeSystem::Monoclinic => {
@@ -79,6 +91,7 @@ impl ConventionalCoordinateSystem {
                     &hs.primitive_generators(),
                     &monoclinic_candidate_corrections(&conv_lattice_tmp),
                     monoclinic_rank_key,
+                    keeps_setting,
                     epsilon,
                 );
                 (
@@ -94,6 +107,7 @@ impl ConventionalCoordinateSystem {
                     &hs.primitive_generators(),
                     &AXIS_PERMUTATIONS3,
                     orthorhombic_rank_key,
+                    keeps_setting,
                     epsilon,
                 );
                 (
@@ -122,13 +136,45 @@ impl ConventionalCoordinateSystem {
 
 /// Niggli reduction for distorted triclinic lattice systems is numerically so challenging.
 /// Thus, we skip checking reduction condition.
+///
+/// If `keeps_setting` rejects the Niggli-reduced basis, choose the accepted basis with the
+/// smallest `a + b + c` (then the lexicographically shortest `(a, b, c)`) among those with
+/// coefficients -1, 0, or 1 in the Niggli-reduced basis.
 fn standardize_triclinic_cell(
     lattice: &Lattice,
     transformation_to_prim_std: &UnimodularTransformation,
-) -> UnimodularTransformation {
+    keeps_setting: &dyn Fn(&UnimodularLinear) -> bool,
+) -> Result<UnimodularTransformation, MoyoError> {
     let lattice_prim_std_tmp = transformation_to_prim_std.transform_lattice(lattice);
     let (_, niggli_linear) = lattice_prim_std_tmp.unchecked_niggli_reduce();
-    transformation_to_prim_std.clone() * UnimodularTransformation::from_linear(niggli_linear)
+    let linear = if keeps_setting(&niggli_linear) {
+        niggli_linear
+    } else {
+        let mut best: Option<(Vec<f64>, UnimodularLinear)> = None;
+        for coefficients in (0..9).map(|_| -1..=1).multi_cartesian_product() {
+            let correction = UnimodularLinear::from_iterator(coefficients);
+            if correction.map(f64::from).determinant().round() as i32 != 1 {
+                continue;
+            }
+            let linear = niggli_linear * correction;
+            if !keeps_setting(&linear) {
+                continue;
+            }
+            let lc = UnimodularTransformation::from_linear(linear)
+                .transform_lattice(&lattice_prim_std_tmp)
+                .lattice_constant();
+            let key = vec![lc[0] + lc[1] + lc[2], lc[0], lc[1], lc[2]];
+            let is_better = match &best {
+                Some((best_key, _)) => lexicographic_less(&key, best_key),
+                None => true,
+            };
+            if is_better {
+                best = Some((key, linear));
+            }
+        }
+        best.ok_or(MoyoError::StandardizationError)?.1
+    };
+    Ok(transformation_to_prim_std.clone() * UnimodularTransformation::from_linear(linear))
 }
 
 #[cfg(test)]
@@ -164,7 +210,8 @@ mod tests {
                 .primitive_traverse(),
         );
 
-        let selected = ConventionalCoordinateSystem::new(&lattice, &space_group, 1e-8).unwrap();
+        let selected =
+            ConventionalCoordinateSystem::new(&lattice, &space_group, &|_| true, 1e-8).unwrap();
         let reduced = selected.prim_transformation.transform_lattice(&lattice);
         assert!(reduced.is_niggli_reduced());
         assert!(reduced.basis.determinant() > 0.0);
@@ -215,7 +262,8 @@ mod tests {
         );
 
         let selected =
-            ConventionalCoordinateSystem::new(&prim_lattice, &space_group, 1e-8).unwrap();
+            ConventionalCoordinateSystem::new(&prim_lattice, &space_group, &|_| true, 1e-8)
+                .unwrap();
         let conv_basis = selected
             .transformation
             .transform_lattice(&prim_lattice)

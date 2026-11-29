@@ -145,12 +145,15 @@ pub(super) fn orthorhombic_rank_key(lattice: &Lattice) -> Vec<f64> {
 /// and conjugates the space group onto itself up to an origin shift, i.e. when it
 /// belongs to the affine normalizer. The origin shift is solved by `match_origin_shift`
 /// exactly as in space-group identification, so settings such as `Imma`, whose
-/// `a <-> b` swap needs an origin shift, are handled as well.
+/// `a <-> b` swap needs an origin shift, are handled as well. A candidate must also
+/// satisfy `keeps_setting`, which receives its linear part in the primitive
+/// standardized basis.
 ///
 /// The correction is returned in the primitive standardized basis (`Q corr Q^-1` with
 /// `Q = centering.linear()`, which is integral because `corr` maps the centering
 /// lattice onto itself) so that the caller can fold it into the primitive
 /// transformation and keep the fixed primitive-to-conventional matrix `Q`.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn select_conventional_correction<F>(
     conv_lattice: &Lattice,
     centering: Centering,
@@ -158,6 +161,7 @@ pub(super) fn select_conventional_correction<F>(
     db_prim_generators: &Operations,
     candidates: &[UnimodularLinear],
     rank_key: F,
+    keeps_setting: &dyn Fn(&UnimodularLinear) -> bool,
     epsilon: f64,
 ) -> ProperUnimodularTransformation
 where
@@ -179,6 +183,9 @@ where
         let prim_corr_f64 = q * corr_f64 * q_inv;
         let prim_corr = prim_corr_f64.map(|e| e.round() as i32);
         if (prim_corr_f64 - prim_corr.map(|e| e as f64)).abs().max() > epsilon {
+            continue;
+        }
+        if !keeps_setting(&prim_corr) {
             continue;
         }
         let Some(origin_shift) =
@@ -232,7 +239,7 @@ fn preserves_centering(linear: &UnimodularLinear, centering: Centering, epsilon:
 }
 
 /// Lexicographic `lhs < rhs` where entries within `EPS` are considered equal.
-fn lexicographic_less(lhs: &[f64], rhs: &[f64]) -> bool {
+pub(super) fn lexicographic_less(lhs: &[f64], rhs: &[f64]) -> bool {
     for (l, r) in lhs.iter().zip(rhs.iter()) {
         if (l - r).abs() < EPS {
             continue;

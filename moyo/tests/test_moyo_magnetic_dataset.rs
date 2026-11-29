@@ -13,7 +13,10 @@ use moyo::base::{
     AngleTolerance, Collinear, Lattice, MagneticCell, MagneticMoment, NonCollinear,
     RotationMagneticMomentAction,
 };
-use moyo::data::magnetic_operations_from_uni_number;
+use moyo::data::{
+    ConstructType, NUM_MAGNETIC_SPACE_GROUP_TYPES, get_magnetic_space_group_type,
+    magnetic_operations_from_uni_number,
+};
 
 fn assert_magnetic_dataset_with_default<M: MagneticMoment>(
     magnetic_cell: &MagneticCell<M>,
@@ -621,6 +624,118 @@ fn assert_uni_setting<M: MagneticMoment>(
                     "UNI {uni_number}, primitive {primitive}: {operation:?}",
                 );
             }
+        }
+    }
+}
+
+/// Lattices of each lattice system from the least symmetric one. Axis lengths appear in every
+/// order the lattice system allows, because the conventional basis is chosen by them.
+fn lattices_by_lattice_system() -> Vec<Vec<Lattice>> {
+    let orders = [
+        [4.0, 5.0, 6.0],
+        [4.0, 6.0, 5.0],
+        [5.0, 4.0, 6.0],
+        [5.0, 6.0, 4.0],
+        [6.0, 4.0, 5.0],
+        [6.0, 5.0, 4.0],
+    ];
+    let lattices = |basis: fn(f64, f64, f64) -> [[f64; 3]; 3]| {
+        orders
+            .iter()
+            .map(|&[a, b, c]| Lattice::from_basis(basis(a, b, c)))
+            .collect::<Vec<_>>()
+    };
+    vec![
+        lattices(|a, b, c| [[a, 0.0, 0.0], [0.2, b, 0.0], [0.1, 0.3, c]]),
+        lattices(|a, b, c| [[a, 0.0, 0.0], [0.0, b, 0.0], [-1.0, 0.0, c]]),
+        lattices(|a, b, c| [[a, 0.0, 0.0], [0.0, b, 0.0], [0.0, 0.0, c]]),
+        vec![
+            Lattice::from_basis([[4.0, 0.0, 0.0], [0.0, 4.0, 0.0], [0.0, 0.0, 6.0]]),
+            Lattice::from_basis([[6.0, 0.0, 0.0], [0.0, 6.0, 0.0], [0.0, 0.0, 4.0]]),
+        ],
+        vec![
+            Lattice::from_basis([
+                [4.0, 0.0, 0.0],
+                [-2.0, 12.0_f64.sqrt(), 0.0],
+                [0.0, 0.0, 6.0],
+            ]),
+            Lattice::from_basis([
+                [6.0, 0.0, 0.0],
+                [-3.0, 27.0_f64.sqrt(), 0.0],
+                [0.0, 0.0, 4.0],
+            ]),
+        ],
+        vec![Lattice::from_basis([
+            [4.0, 0.0, 0.0],
+            [0.0, 4.0, 0.0],
+            [0.0, 0.0, 4.0],
+        ])],
+    ]
+}
+
+/// https://github.com/spglib/moyo/issues/531
+#[test]
+fn test_standardized_magnetic_cells_in_uni_setting() {
+    let action = RotationMagneticMomentAction::Axial;
+    let lattices_by_lattice_system = lattices_by_lattice_system();
+    for uni_number in 1..=NUM_MAGNETIC_SPACE_GROUP_TYPES as i32 {
+        let operations = magnetic_operations_from_uni_number(uni_number, false).unwrap();
+        let is_type2 = get_magnetic_space_group_type(uni_number)
+            .unwrap()
+            .construct_type
+            == ConstructType::Type2;
+        let lattices = lattices_by_lattice_system
+            .iter()
+            .find(|lattices| {
+                let metric = lattices[0].metric_tensor();
+                operations.iter().all(|operation| {
+                    let rotation = operation.operation.rotation.map(f64::from);
+                    (rotation.transpose() * metric * rotation - metric).norm() < 1e-10
+                })
+            })
+            .unwrap();
+        for lattice in lattices {
+            // Two orbits of general positions, so that the crystal has no more symmetry
+            let mut positions: Vec<Vector3<f64>> = vec![];
+            let mut numbers = vec![];
+            let mut moments = vec![];
+            for (species, seed, moment) in [
+                (
+                    1,
+                    vector![0.137, 0.239, 0.371],
+                    NonCollinear(vector![0.2, 0.3, 1.0]),
+                ),
+                (
+                    2,
+                    vector![0.291, 0.113, 0.083],
+                    NonCollinear(vector![0.4, -0.2, 0.7]),
+                ),
+            ] {
+                for operation in &operations {
+                    // 1' maps each site to itself, and only a zero moment is invariant
+                    if is_type2 && operation.time_reversal {
+                        continue;
+                    }
+                    positions.push(
+                        operation.operation.rotation.map(f64::from) * seed
+                            + operation.operation.translation,
+                    );
+                    numbers.push(species);
+                    moments.push(if is_type2 {
+                        NonCollinear(Vector3::zeros())
+                    } else {
+                        moment.act_magnetic_operation(
+                            &operation.operation.cartesian_rotation(lattice),
+                            operation.time_reversal,
+                            action,
+                        )
+                    });
+                }
+            }
+            let input = MagneticCell::new(lattice.clone(), positions, numbers, moments);
+            let dataset = MoyoMagneticDataset::with_default(&input, 1e-4, action).unwrap();
+            assert_eq!(dataset.uni_number, uni_number);
+            assert_uni_setting(&dataset, action);
         }
     }
 }
