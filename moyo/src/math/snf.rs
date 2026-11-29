@@ -41,11 +41,16 @@ where
         let mut r = OMatrix::<i128, N, N>::identity_generic(n, n);
 
         diagonalize(&mut d, &mut l, &mut r);
-        if l.iter()
-            .chain(r.iter())
-            .any(|e| e.abs() > SIZE_REDUCTION_THRESHOLD)
-        {
-            size_reduce(&d, &mut l, &mut r);
+        let largest = |l: &OMatrix<i128, M, M>, r: &OMatrix<i128, N, N>| {
+            l.iter().chain(r.iter()).map(|e| e.abs()).max()
+        };
+        if largest(&l, &r) > Some(SIZE_REDUCTION_THRESHOLD) {
+            // Shortening `l` can lengthen `r`, so keep the reduction only if it helps
+            let (mut reduced_l, mut reduced_r) = (l.clone(), r.clone());
+            size_reduce(&d, &mut reduced_l, &mut reduced_r);
+            if largest(&reduced_l, &reduced_r) < largest(&l, &r) {
+                (l, r) = (reduced_l, reduced_r);
+            }
         }
 
         let narrow = |e: i128| i32::try_from(e).expect("entry of SNF should fit in i32");
@@ -349,6 +354,19 @@ mod tests {
         ];
         let snf = SNF::new(&m);
         assert_eq!(snf.rank(), 4);
+        assert_snf(&m, &snf);
+    }
+
+    #[test]
+    fn test_snf_size_reduction_does_not_enlarge() {
+        // Shortening `l` alone would push an entry of `r` beyond i32
+        let m = matrix![
+            1, 50000, 0;
+            2, 100004, 0;
+            2, 100000, 200000;
+        ];
+        let snf = SNF::new(&m);
+        assert_eq!(snf.d, matrix![1, 0, 0; 0, 4, 0; 0, 0, 200000]);
         assert_snf(&m, &snf);
     }
 
