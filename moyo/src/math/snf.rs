@@ -62,14 +62,8 @@ where
 
                     if k != 0 {
                         update = true;
-                        // d[(i, :)] -= k * d[(s, :)]
-                        for j in 0..n.value() {
-                            d[(i, j)] -= k * d[(s, j)];
-                        }
-                        // l[(i, :)] -= k * l[(s, :)]
-                        for j in 0..m.value() {
-                            l[(i, j)] -= k * l[(s, j)];
-                        }
+                        sub_row(&mut d, i, s, k);
+                        sub_row(&mut l, i, s, k);
                     }
                 }
 
@@ -79,14 +73,8 @@ where
 
                     if k != 0 {
                         update = true;
-                        // d[(:, j)] -= k * d[(:, s)]
-                        for i in 0..m.value() {
-                            d[(i, j)] -= k * d[(i, s)];
-                        }
-                        // r[(:, j)] -= k * r[(:, s)]
-                        for i in 0..n.value() {
-                            r[(i, j)] -= k * r[(i, s)];
-                        }
+                        sub_column(&mut d, j, s, k);
+                        sub_column(&mut r, j, s, k);
                     }
                 }
 
@@ -103,14 +91,8 @@ where
                 let Some(i) = indivisible_row else {
                     break;
                 };
-                // d[(s, :)] += d[(i, :)]
-                for j in 0..n.value() {
-                    d[(s, j)] += d[(i, j)];
-                }
-                // l[(s, :)] += l[(i, :)]
-                for j in 0..m.value() {
-                    l[(s, j)] += l[(i, j)];
-                }
+                sub_row(&mut d, s, i, -1);
+                sub_row(&mut l, s, i, -1);
             }
         }
 
@@ -123,6 +105,26 @@ where
         (0..m.min(n).value())
             .filter(|&i| self.d[(i, i)] != 0)
             .count()
+    }
+}
+
+/// Subtract `k` times the `source`th row from the `target`th row
+fn sub_row<R: Dim, C: Dim>(matrix: &mut OMatrix<i32, R, C>, target: usize, source: usize, k: i32)
+where
+    DefaultAllocator: Allocator<R, C>,
+{
+    for j in 0..matrix.ncols() {
+        matrix[(target, j)] -= k * matrix[(source, j)];
+    }
+}
+
+/// Subtract `k` times the `source`th column from the `target`th column
+fn sub_column<R: Dim, C: Dim>(matrix: &mut OMatrix<i32, R, C>, target: usize, source: usize, k: i32)
+where
+    DefaultAllocator: Allocator<R, C>,
+{
+    for i in 0..matrix.nrows() {
+        matrix[(i, target)] -= k * matrix[(i, source)];
     }
 }
 
