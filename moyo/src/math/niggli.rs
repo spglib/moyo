@@ -389,30 +389,71 @@ fn sign(x: f64) -> i32 {
     }
 }
 
-/// Return `basis * trans_mat` with each entry rounded from a twice-working-precision dot product
-/// (Ogita, Rump, and Oishi, SIAM Journal on Scientific Computing 26, 1955 (2005)).
+/// Return `basis * trans_mat`, each entry computed as if in twice the working precision and
+/// rounded back.
 ///
 /// For a heavily sheared basis, the entries of `basis` and `trans_mat` are large and cancel in
 /// the product. The rounding error of a plain product then depends on `trans_mat` and can reach
 /// `EPS` in the Niggli parameters, so that cells related by an exact identity (e.g. xi -> xi - 2B
 /// in Step 5) are compared inconsistently and the reduction cycles.
+///
+/// Each entry is a dot product x^T y of length n = 3, computed by Algorithm 5.3 (Dot2) of
+/// T. Ogita, S. M. Rump, and S. Oishi, "Accurate Sum and Dot Product",
+/// SIAM Journal on Scientific Computing 26(6), 1955-1988 (2005).
+///
+/// Dot2 rests on error-free transformations: the rounding error of a floating-point sum or
+/// product is itself a floating-point number, and `two_sum` and `two_product` return it next to
+/// the rounded result. Dot2 accumulates the rounded products in `p`, which is therefore the plain
+/// floating-point dot product, and accumulates in `s` the errors that the plain evaluation
+/// discards: `r` from each product and `q` from each addition to `p`. Only the additions into `s`
+/// and the final `p + s` round, and they act on terms smaller than `p` by a factor of about
+/// `f64::EPSILON`.
+///
+/// With eps = 2^-53 and gamma_n = n eps / (1 - n eps), Proposition 5.5 of the paper bounds the
+/// result, if no underflow occurs, by
+///
+/// ```text
+/// |res - x^T y| <= eps |x^T y| + gamma_n^2 |x|^T |y|,
+/// ```
+///
+/// whereas the plain dot product is bounded by gamma_n |x|^T |y|. Cancellation makes |x|^T |y|
+/// much larger than |x^T y|: for the basis of <https://github.com/spglib/moyo/issues/532> it is
+/// about 1e7 for entries of magnitude 10, so the bound drops from about 3e-9 to about 1e-24, far
+/// below the rounding of the entry itself.
+///
+/// The conversion of `trans_mat` to `f64` is exact.
 fn transform_basis(basis: &Matrix3<f64>, trans_mat: &Matrix3<i32>) -> Matrix3<f64> {
     Matrix3::from_fn(|i, j| {
-        let mut sum = 0.0;
-        let mut compensation = 0.0;
-        for k in 0..3 {
-            let x = basis[(i, k)];
-            let y = trans_mat[(k, j)] as f64;
-            let prod = x * y;
-            let prod_err = x.mul_add(y, -prod);
-            let next = sum + prod;
-            let tmp = next - sum;
-            let sum_err = (sum - (next - tmp)) + (prod - tmp);
-            sum = next;
-            compensation += prod_err + sum_err;
+        let (mut p, mut s) = two_product(basis[(i, 0)], trans_mat[(0, j)] as f64);
+        for k in 1..3 {
+            let (h, r) = two_product(basis[(i, k)], trans_mat[(k, j)] as f64);
+            let (next_p, q) = two_sum(p, h);
+            p = next_p;
+            s += q + r;
         }
-        sum + compensation
+        p + s
     })
+}
+
+/// Return `(x, y)` with `x = fl(a + b)` and `x + y = a + b` exactly.
+///
+/// Algorithm 3.1 (TwoSum) of Ogita, Rump, and Oishi, due to Knuth. It needs no branch and no
+/// ordering of `|a|` and `|b|`.
+fn two_sum(a: f64, b: f64) -> (f64, f64) {
+    let x = a + b;
+    let z = x - a;
+    let y = (a - (x - z)) + (b - z);
+    (x, y)
+}
+
+/// Return `(x, y)` with `x = fl(a * b)` and `x + y = a * b` exactly, if no underflow occurs.
+///
+/// Algorithm 3.5 (TwoProductFMA) of Ogita, Rump, and Oishi. A fused multiply-add rounds the exact
+/// `a * b - x` once, and that value is representable, so it is returned without error.
+fn two_product(a: f64, b: f64) -> (f64, f64) {
+    let x = a * b;
+    let y = a.mul_add(b, -x);
+    (x, y)
 }
 
 #[cfg(test)]
