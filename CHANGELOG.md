@@ -6,6 +6,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 Unlisted patch versions (e.g. v0.7.1, v0.7.3, v0.7.6, v0.7.7) contain only dependency or build updates with no user-visible changes.
 
+## Unreleased
+
+### moyo
+
+- Fix `Setting::HallNumber` rejecting 136 of the 530 Hall numbers with `SpaceGroupTypeIdentificationError`, even for a structure given in that setting. Monoclinic settings with unique axis a or c or a non-default cell choice, and A- or B-centered orthorhombic settings, are now identified (#530, #534).
+
 ## v0.22.2 - 2026-11-25
 
 ### moyopy
