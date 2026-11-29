@@ -20,14 +20,20 @@ impl<M: DimMin<N>, N: Dim> SNF<M, N>
 where
     DefaultAllocator: Allocator<M, N> + Allocator<M, M> + Allocator<N, N>,
 {
+    /// # Panics
+    ///
+    /// Panics if an entry of `l` or `r` does not fit in `i32`, or if an intermediate value
+    /// does not fit in `i64`.
     pub fn new(basis: &OMatrix<i32, M, N>) -> SNF<M, N>
     where
         DefaultAllocator: Allocator<M, N> + Allocator<M, M> + Allocator<N, N>,
     {
         let (m, n) = basis.shape_generic();
-        let mut d = basis.clone();
-        let mut l = OMatrix::identity_generic(m, m);
-        let mut r = OMatrix::identity_generic(n, n);
+        // Intermediate entries can exceed i32 even when the result fits in it. Every operation
+        // on them is checked, so `d = l * basis * r` holds exactly.
+        let mut d = basis.map(i64::from);
+        let mut l = OMatrix::<i64, M, M>::identity_generic(m, m);
+        let mut r = OMatrix::<i64, N, N>::identity_generic(n, n);
 
         // Process the `s`th column and row
         for s in 0..m.min(n).value() {
@@ -43,15 +49,11 @@ where
                 d.swap_columns(s, pivot.1);
                 r.swap_columns(s, pivot.1);
 
-                // Guarantee that h[(s, s)] is positive
+                // Guarantee that d[(s, s)] is positive
                 if d[(s, s)] < 0 {
-                    for i in 0..m.value() {
-                        d[(i, s)] *= -1;
-                    }
-                    // r *= changing_column_sign_matrix(n, s);
-                    for i in 0..n.value() {
-                        r[(i, s)] *= -1;
-                    }
+                    // Negate the `s`th column
+                    sub_column(&mut d, s, s, 2);
+                    sub_column(&mut r, s, s, 2);
                 }
                 assert_ne!(d[(s, s)], 0);
 
@@ -96,8 +98,12 @@ where
             }
         }
 
-        assert_eq!(d, l.clone() * basis * r.clone());
-        SNF::<M, N> { d, l, r }
+        let narrow = |e: i64| i32::try_from(e).expect("entry of SNF should fit in i32");
+        SNF::<M, N> {
+            d: d.map(narrow),
+            l: l.map(narrow),
+            r: r.map(narrow),
+        }
     }
 
     pub fn rank(&self) -> usize {
@@ -109,23 +115,30 @@ where
 }
 
 /// Subtract `k` times the `source`th row from the `target`th row
-fn sub_row<R: Dim, C: Dim>(matrix: &mut OMatrix<i32, R, C>, target: usize, source: usize, k: i32)
+fn sub_row<R: Dim, C: Dim>(matrix: &mut OMatrix<i64, R, C>, target: usize, source: usize, k: i64)
 where
     DefaultAllocator: Allocator<R, C>,
 {
     for j in 0..matrix.ncols() {
-        matrix[(target, j)] -= k * matrix[(source, j)];
+        matrix[(target, j)] = sub_mul(matrix[(target, j)], k, matrix[(source, j)]);
     }
 }
 
 /// Subtract `k` times the `source`th column from the `target`th column
-fn sub_column<R: Dim, C: Dim>(matrix: &mut OMatrix<i32, R, C>, target: usize, source: usize, k: i32)
+fn sub_column<R: Dim, C: Dim>(matrix: &mut OMatrix<i64, R, C>, target: usize, source: usize, k: i64)
 where
     DefaultAllocator: Allocator<R, C>,
 {
     for i in 0..matrix.nrows() {
-        matrix[(i, target)] -= k * matrix[(i, source)];
+        matrix[(i, target)] = sub_mul(matrix[(i, target)], k, matrix[(i, source)]);
     }
+}
+
+/// a - k * b
+fn sub_mul(a: i64, k: i64, b: i64) -> i64 {
+    k.checked_mul(b)
+        .and_then(|kb| a.checked_sub(kb))
+        .expect("intermediate value of SNF should fit in i64")
 }
 
 #[cfg(test)]
@@ -194,6 +207,33 @@ mod tests {
         assert_eq!(snf.d, matrix![1, 0, 0, 0; 0, 10, 0, 0; 0, 0, 0, 0]);
         assert_eq!(snf.rank(), 2);
         assert_snf(&m, &snf);
+    }
+
+    #[test]
+    fn test_snf_large_intermediate() {
+        // The elimination passes through entries beyond i32
+        let m = matrix![
+            0, -4, -3, -7, 2;
+            0, 3, -6, -8, 0;
+            -7, 3, 2, -1, 2;
+            1, -6, 7, -7, -5;
+        ];
+        let snf = SNF::new(&m);
+        assert_eq!(snf.rank(), 4);
+        assert_snf(&m, &snf);
+    }
+
+    #[test]
+    #[should_panic(expected = "entry of SNF should fit in i32")]
+    fn test_snf_unrepresentable() {
+        // The elimination ends with an entry of `l` beyond i32
+        let m = matrix![
+            4, -7, 7, 3;
+            8, 0, 7, -6;
+            5, -7, 5, -7;
+            -9, 0, 7, 6;
+        ];
+        let _ = SNF::new(&m);
     }
 
     #[test]
