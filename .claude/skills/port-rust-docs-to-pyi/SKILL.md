@@ -60,7 +60,9 @@ Type-checker tooltips will go stale. After editing the Rust side, mirror to the 
 ## Conventions
 
 - **Style**: NumPy-style. Class-level docstring first, then per-method/getter/property. Constructors get a `Parameters` section. Avoid Google-style `Args:` -- the project uses NumPy throughout.
+
 - **Inline code**: double backticks (RST/Sphinx style): ` `cell.basis` `, ` `symprec` `. Markdown single backticks render wrong in Sphinx.
+
 - **Code blocks in Rust `///`**: never use indented blocks (rustdoc treats them as Rust and runs them as doctests). Use fenced ```` ```text ```` blocks:
 
   ````rust
@@ -72,8 +74,11 @@ Type-checker tooltips will go stale. After editing the Rust side, mirror to the 
   ````
 
 - **Code blocks in `.pyi`**: RST `::` followed by indent, OR fenced -- both render in Sphinx. Match the existing surrounding style in the file you're editing.
+
 - **Cross-references in `.pyi`**: use `:attr:`, `:class:`, `:func:` (Sphinx). In Rust `///`, plain prose is fine -- the Rust doc tree is not used by the Python project.
+
 - **Module attribute** (CRITICAL): keep `#[pyo3(module = "moyopy")]` on every `#[pyclass]` and `#[pyfunction]`. Do **not** change to `"moyopy._moyopy"` -- it leaks the hidden submodule into `__module__`, `repr()`, and pickle. The reviewer rejected this.
+
 - **No `pyo3-stub-gen` re-introduction**: this was tried and reverted (PR #294). It hard-rejects items declared above `module-name` in `pyproject.toml`, with no escape hatch as of v0.22. If you want auto-generation, do it via a different mechanism (mypy stubgen, custom introspection script).
 
 ## Verification
