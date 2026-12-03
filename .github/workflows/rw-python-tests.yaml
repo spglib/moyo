@@ -8,6 +8,20 @@ env:
   PYTHON_VERSION: "3.13"
 
 jobs:
+  type-check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: moyopy
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: uv sync --locked --no-dev --group typing --extra interface --no-install-project
+      - run: uv run --no-sync ty check
+
   examples:
     runs-on: ubuntu-latest
     steps:

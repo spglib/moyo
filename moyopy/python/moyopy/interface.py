@@ -247,12 +247,10 @@ class MoyoNonCollinearMagneticAdapter:
 
 def _species_from_numbers(
     numbers: list[int], unique_species_mapping: dict[int, Composition] | None = None
-) -> list[Composition]:
+) -> list[Composition | Element]:
     if unique_species_mapping:
-        species = [unique_species_mapping[number] for number in numbers]
-    else:
-        species = [Element.from_Z(number) for number in numbers]
-    return species
+        return [unique_species_mapping[number] for number in numbers]
+    return [Element.from_Z(number) for number in numbers]
 
 
 def _get_unique_species_and_mapping(

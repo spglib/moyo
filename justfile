@@ -52,6 +52,10 @@ py-test:
     python -m pytest -v moyopy/python/tests
 
 [group('python')]
+py-check:
+    uv run --directory moyopy --locked ty check
+
+[group('python')]
 [working-directory: 'moyopy']
 py-docs:
     uv run zensical serve

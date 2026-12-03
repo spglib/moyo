@@ -6,6 +6,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 Unlisted patch versions (e.g. v0.7.1, v0.7.3, v0.7.6, v0.7.7) contain only dependency or build updates with no user-visible changes.
 
+## Unreleased
+
+### moyopy
+
+- Use ty to check the Python package and type stubs in CI and through `just py-check`.
+
 ## v0.22.3 - 2026-11-29
 
 ### moyo
