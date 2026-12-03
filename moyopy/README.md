@@ -26,6 +26,7 @@ Run from the repo root with `just`:
 just py-install   # uv sync
 just py-build     # maturin develop
 just py-test      # pytest
+just py-check     # ty checks the Python package and stubs
 just py-docs      # build and serve the docs (Zensical)
 ```
 

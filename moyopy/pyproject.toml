@@ -62,7 +62,8 @@ dev = [
 ]
 
 [dependency-groups]
-dev = ["moyopy[dev]"]
+dev = ["moyopy[dev]", { include-group = "typing" }]
+typing = ["ty~=1.0"]
 
 [tool.maturin]
 python-source = "python"
@@ -92,10 +93,8 @@ extend-ignore = [
 ]
 isort.known-first-party = ["moyopy"]
 
-[tool.mypy]
-mypy_path = ["python"]
-python_version = "3.11"
-warn_unused_configs = true
-show_error_codes = true
-enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool"]
-no_strict_optional = true
+[tool.ty.environment]
+root = ["python"]
+
+[tool.ty.src]
+include = ["python/moyopy"]
