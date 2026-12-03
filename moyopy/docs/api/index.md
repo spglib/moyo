@@ -9,8 +9,8 @@ pymatgen and ASE.
 This page documents the core types and the space-group API. Layer-group and
 magnetic-space-group APIs live on additional pages:
 
-- [Layer Group](api_layer_group.md)
-- [Magnetic Space Group](api_magnetic_space_group.md)
+- [Layer Group](../api_layer_group.md)
+- [Magnetic Space Group](../api_magnetic_space_group.md)
 
 ## Core types
 
@@ -116,6 +116,6 @@ Convert between [`moyopy.Cell`][moyopy.Cell] and pymatgen `Structure` / ASE
 `Atoms`. Requires the optional dependencies installed via
 `pip install moyopy[interface]`. The magnetic counterpart
 [`moyopy.interface.MoyoNonCollinearMagneticAdapter`][moyopy.interface.MoyoNonCollinearMagneticAdapter]
-lives on the [Magnetic Space Group](api_magnetic_space_group.md) page.
+lives on the [Magnetic Space Group](../api_magnetic_space_group.md) page.
 
 ::: moyopy.interface.MoyoAdapter

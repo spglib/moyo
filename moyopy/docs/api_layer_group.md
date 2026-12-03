@@ -4,7 +4,7 @@ Symmetry analysis and classification tables for the 80 layer groups. Shared
 types such as [`moyopy.Cell`][moyopy.Cell], [`moyopy.Operations`][moyopy.Operations],
 [`moyopy.UnimodularTransformation`][moyopy.UnimodularTransformation], and
 [`moyopy.PointGroup`][moyopy.PointGroup] are documented on the
-[API Reference](api.md) hub.
+[API Reference](api/index.md) hub.
 
 ## Symmetry datasets
 
