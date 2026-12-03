@@ -24,7 +24,7 @@ nav = [
     { "Standardization of Subperiodic Structures" = "/moyo/layer_standardization/" },
     { "Migration Guide from spglib" = "migration.md" },
     { "API Reference" = [
-        "api.md",
+        "api/index.md",
         { "Layer Group" = "api_layer_group.md" },
         { "Magnetic Space Group" = "api_magnetic_space_group.md" },
     ] },

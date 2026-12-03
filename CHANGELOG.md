@@ -11,6 +11,7 @@ Unlisted patch versions (e.g. v0.7.1, v0.7.3, v0.7.6, v0.7.7) contain only depen
 ### moyopy
 
 - Use ty to check the Python package and type stubs in CI and through `just py-check`.
+- Make the documentation sidebar's API Reference section link to the API overview page while keeping the layer-group and magnetic-space-group pages nested beneath it.
 
 ## v0.22.3 - 2026-11-29
 
