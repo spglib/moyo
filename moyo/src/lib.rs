@@ -602,6 +602,9 @@ impl MoyoLayerDataset {
     /// `cell` must satisfy the layer-group periodicity contract (`c`
     /// perpendicular to `a, b`); inputs that violate it are rejected with
     /// [`MoyoError::AperiodicAxisNotOrthogonal`].
+    /// The search checks each operation against the supplied site heights.
+    /// For a thin slab wrapped across the cell boundary, it also checks the
+    /// unwrapped heights when the slab fits strictly within half a repeat along `c`.
     /// Operations with non-integer rotations in the input-cell basis are omitted,
     /// with one warning emitted through [`log`] if any are omitted.
     pub fn new(
@@ -756,6 +759,7 @@ fn layer_operations_in_cell(prim: &LayerPrimitiveCell, prim_operations: &Operati
         &prim.linear,
         &prim.translations,
         prim_operations,
+        2,
     )
 }
 

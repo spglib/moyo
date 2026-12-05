@@ -299,6 +299,7 @@ pub fn operations_in_cell(prim_cell: &PrimitiveCell, prim_operations: &Operation
         &prim_cell.linear,
         &prim_cell.translations,
         prim_operations,
+        3,
     )
 }
 
@@ -306,6 +307,7 @@ pub(crate) fn operations_in_cell_from_linear_and_translations(
     linear: &Linear,
     translations: &[Translation],
     prim_operations: &Operations,
+    periodic_dimensions: usize,
 ) -> Operations {
     let input_operations =
         Transformation::from_linear(*linear).transform_operations(prim_operations);
@@ -313,7 +315,10 @@ pub(crate) fn operations_in_cell_from_linear_and_translations(
     for t1 in translations {
         for operation2 in input_operations.iter() {
             // (E, t1) (rotation, t2) = (rotation, t1 + t2)
-            let t12 = (t1 + operation2.translation).map(|e| e % 1.);
+            let mut t12 = t1 + operation2.translation;
+            for component in t12.iter_mut().take(periodic_dimensions) {
+                *component %= 1.;
+            }
             operations.push(Operation::new(operation2.rotation, t12));
         }
     }
