@@ -10,6 +10,67 @@ use moyo::data::LayerSetting;
 
 const SYMPREC: f64 = 1e-4;
 
+#[test]
+fn test_layer_distinct_species_half_a_cell_apart() {
+    // The eight in-plane square symmetries fix both sites. A z reversal
+    // would need a different reflection plane for each species.
+    for (height, heights, species) in [
+        (2., [0., 0.5], [1, 2]),
+        (2., [0.5, 0.], [2, 1]),
+        (4., [0., 0.25], [1, 2]),
+    ] {
+        let cell = Cell::new(
+            Lattice::new(matrix![1., 0., 0.; 0., 1., 0.; 0., 0., height]),
+            heights.map(|z| Vector3::new(0., 0., z)).to_vec(),
+            species.to_vec(),
+        );
+        let dataset = MoyoLayerDataset::with_default(&cell, SYMPREC).unwrap();
+        assert_eq!(dataset.number, 55);
+        assert_eq!(dataset.num_operations(), 8);
+        assert!(dataset.operations.iter().all(|op| op.rotation[(2, 2)] == 1));
+    }
+}
+
+#[test]
+fn test_layer_reflection_preserves_plane_above_half_height() {
+    let cell = Cell::new(
+        Lattice::new(matrix![1., 0., 0.; 0., 1., 0.; 0., 0., 2.]),
+        vec![Vector3::new(0., 0., 0.75)],
+        vec![1],
+    );
+    let dataset = MoyoLayerDataset::with_default(&cell, SYMPREC).unwrap();
+    assert_eq!(dataset.number, 61);
+    let mirror = dataset
+        .operations
+        .iter()
+        .find(|op| op.rotation == matrix![1, 0, 0; 0, 1, 0; 0, 0, -1])
+        .unwrap();
+    assert_relative_eq!(mirror.translation.z, 1.5);
+}
+
+#[test]
+fn test_layer_reflection_of_wrapped_slab() {
+    // The two sites of species 2 sit 1/8 of a repeat on either side of the
+    // species-1 site, with the upper one wrapped.
+    for offset in [0., -0.25] {
+        let cell = Cell::new(
+            Lattice::new(matrix![1., 0., 0.; 0., 1., 0.; 0., 0., 2.]),
+            [0.0625, 0.8125, 0.9375]
+                .map(|z| Vector3::new(0., 0., z + offset))
+                .to_vec(),
+            vec![2, 2, 1],
+        );
+        let dataset = MoyoLayerDataset::with_default(&cell, SYMPREC).unwrap();
+        assert_eq!(dataset.number, 61);
+        let mirror = dataset
+            .operations
+            .iter()
+            .find(|op| op.rotation == matrix![1, 0, 0; 0, 1, 0; 0, 0, -1])
+            .unwrap();
+        assert_relative_eq!(mirror.translation.z, 2. * (0.9375 + offset));
+    }
+}
+
 /// LG 2 (p-1): triclinic-oblique with two atoms accidentally placed at
 /// inversion-related positions through (0.2, 0.35, 0.15). Verifies
 /// identification and standardized-cell convention end-to-end through the
