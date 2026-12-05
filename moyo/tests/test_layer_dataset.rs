@@ -32,33 +32,20 @@ fn test_layer_distinct_species_half_a_cell_apart() {
 }
 
 #[test]
-fn test_layer_reflection_preserves_plane_above_half_height() {
-    let cell = Cell::new(
-        Lattice::new(matrix![1., 0., 0.; 0., 1., 0.; 0., 0., 2.]),
-        vec![Vector3::new(0., 0., 0.75)],
-        vec![1],
-    );
-    let dataset = MoyoLayerDataset::with_default(&cell, SYMPREC).unwrap();
-    assert_eq!(dataset.number, 61);
-    let mirror = dataset
-        .operations
-        .iter()
-        .find(|op| op.rotation == matrix![1, 0, 0; 0, 1, 0; 0, 0, -1])
-        .unwrap();
-    assert_relative_eq!(mirror.translation.z, 1.5);
-}
-
-#[test]
-fn test_layer_reflection_of_wrapped_slab() {
-    // The two sites of species 2 sit 1/8 of a repeat on either side of the
-    // species-1 site, with the upper one wrapped.
-    for offset in [0., -0.25] {
+fn test_layer_mirror_plane() {
+    for (sites, plane) in [
+        (&[(0.75, 1)][..], 0.75),
+        (&[(0.125, 1), (0.875, 1)], 0.5),
+        (&[(0.0625, 2), (0.8125, 2), (0.9375, 1)], 0.9375),
+        (&[(-0.1875, 2), (0.5625, 2), (0.6875, 1)], 0.6875),
+    ] {
         let cell = Cell::new(
             Lattice::new(matrix![1., 0., 0.; 0., 1., 0.; 0., 0., 2.]),
-            [0.0625, 0.8125, 0.9375]
-                .map(|z| Vector3::new(0., 0., z + offset))
-                .to_vec(),
-            vec![2, 2, 1],
+            sites
+                .iter()
+                .map(|&(z, _)| Vector3::new(0., 0., z))
+                .collect(),
+            sites.iter().map(|&(_, species)| species).collect(),
         );
         let dataset = MoyoLayerDataset::with_default(&cell, SYMPREC).unwrap();
         assert_eq!(dataset.number, 61);
@@ -67,7 +54,7 @@ fn test_layer_reflection_of_wrapped_slab() {
             .iter()
             .find(|op| op.rotation == matrix![1, 0, 0; 0, 1, 0; 0, 0, -1])
             .unwrap();
-        assert_relative_eq!(mirror.translation.z, 2. * (0.9375 + offset));
+        assert_relative_eq!(mirror.translation.z, 2. * plane);
     }
 }
 
