@@ -8,6 +8,10 @@ Unlisted patch versions (e.g. v0.7.1, v0.7.3, v0.7.6, v0.7.7) contain only depen
 
 ## Unreleased
 
+### moyo
+
+- Correct the time-reversal assignments in the standard BNS setting for UNI 101, 178, 235, 256, 265, 280, 319, 324, and 329 ([spglib#658](https://github.com/spglib/spglib/issues/658)).
+
 ### moyopy
 
 - Use ty to check the Python package and type stubs in CI and through `just py-check`.
