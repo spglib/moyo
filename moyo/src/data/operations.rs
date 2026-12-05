@@ -239,4 +239,31 @@ mod tests {
             magnetic_operations_from_uni_number(1242, true).unwrap();
         assert_eq!(primitive_magnetic_operations.len(), 6);
     }
+
+    #[rstest::rstest]
+    #[case(101, [0.0, 0.0, 0.0])]
+    #[case(178, [0.0, 0.0, 0.5])]
+    #[case(235, [0.5, 0.5, 0.0])]
+    #[case(256, [0.5, 0.5, 0.5])]
+    #[case(265, [0.0, 0.0, 0.0])]
+    #[case(280, [0.0, 0.0, 0.5])]
+    #[case(319, [0.0, 0.0, 0.0])]
+    #[case(324, [0.25, 0.25, 0.25])]
+    #[case(329, [0.0, 0.0, 0.0])]
+    fn test_orthorhombic_bns_priming(#[case] uni_number: UNINumber, #[case] translation: [f64; 3]) {
+        // In P2'2'2 the generators are 2z and 2x'. In the eight m' m 2'
+        // groups they are 2z' and a primed mirror or glide perpendicular to a.
+        let twofold_x = uni_number == 101;
+        let along_x = if twofold_x { [1, -1, -1] } else { [-1, 1, 1] };
+        let operations = magnetic_operations_from_uni_number(uni_number, false).unwrap();
+        for (diagonal, shift, primed) in [
+            ([-1, -1, 1], [0.0; 3], !twofold_x),
+            (along_x, translation, true),
+        ] {
+            let rotation = nalgebra::Matrix3::from_diagonal(&diagonal.into());
+            assert!(operations.iter().any(|op| op.operation.rotation == rotation
+                && op.operation.translation_as_array() == shift
+                && op.time_reversal == primed));
+        }
+    }
 }
