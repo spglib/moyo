@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use itertools::iproduct;
 use nalgebra::Vector3;
 use rustc_hash::FxHashMap;
+use smallvec::SmallVec;
 
 use crate::base::{AtomicSpecie, Cell, Lattice, Permutation, Position, Rotation, Translation};
 
@@ -42,7 +43,7 @@ pub struct PeriodicNeighborSearch {
     bin_size: f64,
     /// Bin index -> entries registered to the bin (indices into `cart_coords`
     /// and `indices`)
-    bins: FxHashMap<(i64, i64, i64), Vec<usize>>,
+    bins: FxHashMap<(i64, i64, i64), SmallVec<[usize; 1]>>,
     cart_coords: Vec<Vector3<f64>>,
     /// Entry -> site index in the original cell
     indices: Vec<usize>,
@@ -68,7 +69,7 @@ impl PeriodicNeighborSearch {
         // `f64::EPSILON` floor keeps the bin size positive for degenerate symprec;
         // queries then fall back to exact-match behavior instead of dividing by zero.
         let bin_size = (2.0 * symprec).max(f64::EPSILON);
-        let mut bins: FxHashMap<(i64, i64, i64), Vec<usize>> = FxHashMap::default();
+        let mut bins: FxHashMap<_, SmallVec<_>> = FxHashMap::default();
         let mut cart_coords = vec![];
         let mut indices = vec![];
         for offset in iproduct!(-1..=1, -1..=1, -1..=1) {
@@ -336,6 +337,23 @@ mod tests {
                 .nearest(&Vector3::new(1.5, -0.0, -0.5))
                 .unwrap();
             assert!(neighbor.index == 2);
+        }
+    }
+
+    #[test]
+    fn test_periodic_neighbor_search_shared_bin() {
+        let cell = Cell::new(
+            Lattice::new(Matrix3::identity()),
+            [0.5, 0.5625, 0.59375]
+                .map(|x| Vector3::new(x, 0.5, 0.5))
+                .to_vec(),
+            vec![26; 3],
+        );
+        let search = PeriodicNeighborSearch::new(&cell, 0.125);
+        for (x, site, distance) in [(0.53125, 0, 0.03125), (0.59375, 2, 0.0)] {
+            let neighbor = search.nearest(&Vector3::new(x, 0.5, 0.5)).unwrap();
+            assert_eq!(neighbor.index, site);
+            assert_eq!(neighbor.distance, distance);
         }
     }
 
