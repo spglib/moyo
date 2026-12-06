@@ -12,6 +12,7 @@ Unlisted patch versions (e.g. v0.7.1, v0.7.3, v0.7.6, v0.7.7) contain only depen
 
 - Correct the time-reversal assignments in the standard BNS setting for UNI 101, 178, 235, 256, 265, 280, 319, 324, and 329 ([spglib#658](https://github.com/spglib/spglib/issues/658)).
 - Fix layer symmetry search admitting a false reflection when distinct species are half a cell height apart, causing Wyckoff assignment to fail. Report the full out-of-plane translation for genuine layer symmetries.
+- Speed up periodic neighbor searches by avoiding a heap allocation for spatial bins containing a single entry.
 
 ### moyopy
 
