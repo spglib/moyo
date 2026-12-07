@@ -1,11 +1,14 @@
 name: label
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, ready_for_review]
 
 jobs:
   label:
+    # Fork PRs get a read-only GITHUB_TOKEN, so labeler cannot add labels to them; label those by hand.
+    # pull_request_target would work but is blocked by default on public repos since 2026-12-02.
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-slim
     permissions:
       contents: read
