@@ -8,6 +8,6 @@ repos:
         args: [ "--fix", "--show-fixes"]
         types_or: [python, pyi]
   - repo: https://github.com/astral-sh/uv-pre-commit
-    rev: 0.13.9  # uv version.
+    rev: 0.13.10  # uv version.
     hooks:
     - id: uv-lock
