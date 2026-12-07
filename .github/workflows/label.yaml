@@ -1,17 +1,24 @@
 name: label
 
 on:
-  pull_request_target:
-    types: [opened, reopened, ready_for_review]
+  pull_request:
+    # pull_request skips PRs with merge conflicts, so also label on the push that resolves them.
+    types: [opened, reopened, ready_for_review, synchronize]
 
 jobs:
   label:
+    # Fork PRs get a read-only GITHUB_TOKEN, so labeler cannot add labels to them; label those by hand.
+    # pull_request_target would work but is blocked by default on public repos since 2026-12-02.
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-slim
     permissions:
       contents: read
       pull-requests: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # Classify with the base branch's labeler rules, not the PR's own.
+          ref: ${{ github.event.pull_request.base.sha }}
       - uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7
         with:
           configuration-path: '.github/labeler.yaml'
