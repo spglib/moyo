@@ -24,6 +24,7 @@
   enabledManagers: [
     'cargo',
     'github-actions',
+    'mise',
     'npm',
     'pep621',
     'pre-commit',
@@ -42,6 +43,7 @@
       groupName: 'CI and devDependencies',
       matchManagers: [
         'github-actions',
+        'mise',
         'pre-commit',
       ],
     },
@@ -49,6 +51,7 @@
       description: 'Automerge CI and devDependencies non-major updates',
       matchManagers: [
         'github-actions',
+        'mise',
         'pre-commit',
       ],
       matchUpdateTypes: [

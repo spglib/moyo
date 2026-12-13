@@ -1,0 +1,49 @@
+name: WASM binding CI
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+
+      - name: Install stable Rust
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update --target wasm32-unknown-unknown
+          rustup default stable
+
+      - name: Install wasm-pack
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: wasm-pack@0.15.0
+
+      - name: Install test dependencies
+        working-directory: moyo-wasm
+        run: npm install
+
+      - name: Run tests
+        working-directory: moyo-wasm
+        run: npm test
+
+      - name: Pack the tested build
+        working-directory: moyo-wasm/pkg
+        run: npm pack --ignore-scripts
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          name: moyo-wasm-npm
+          path: moyo-wasm/pkg/*.tgz
+          if-no-files-found: error
