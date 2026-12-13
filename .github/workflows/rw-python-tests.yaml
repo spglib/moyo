@@ -7,14 +7,21 @@ on:
 env:
   PYTHON_VERSION: "3.13"
 
+permissions: {}
+
 jobs:
   type-check:
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: moyopy
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           enable-cache: true
@@ -23,9 +30,14 @@ jobs:
       - run: uv run --no-sync ty check
 
   examples:
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - name: Install uv
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
@@ -50,17 +62,22 @@ jobs:
         run: |
           set -e
           uv pip install --system dist/moyopy-*.whl
-          uv pip install --system moyopy[interface]
-          find moyopy/examples -name "*.py" | xargs -I {} python {}
+          uv pip install --system 'moyopy[interface]'
+          find moyopy/examples -name "*.py" -print0 | xargs -0 -n 1 python
 
   tests:
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         python-version: ["3.11", "3.12", "3.13", "3.14"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - name: Install uv
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
@@ -79,5 +96,5 @@ jobs:
         run: |
           set -e
           uv pip install --system dist/moyopy-*.whl
-          uv pip install --system moyopy[testing,interface]
+          uv pip install --system 'moyopy[testing,interface]'
           pytest -v

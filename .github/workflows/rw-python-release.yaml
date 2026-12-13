@@ -18,8 +18,12 @@ on:
 env:
   PYTHON_VERSION: "3.13"
 
+permissions: {}
+
 jobs:
   wheel:
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -45,8 +49,11 @@ jobs:
             target: x64
             sccache: true
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: ${{ env.PYTHON_VERSION }}
@@ -64,9 +71,14 @@ jobs:
           path: dist
 
   sdist:
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - name: Build sdist
         uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1
@@ -83,6 +95,7 @@ jobs:
     if: ${{ ! inputs.dry_run }}
     name: Release
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     needs: [wheel, sdist]
     environment: release
     permissions:

@@ -1,0 +1,7 @@
+# Keep ./ for reusable workflow calls so actionlint can validate their inputs.
+# The corresponding zizmor self-repository exceptions are on those uses lines.
+paths:
+  .github/workflows/tagpr.yaml:
+    ignore:
+      # actionlint 1.7.12 does not recognize GitHub's concurrency queue yet.
+      - '^unexpected key "queue" for "concurrency" section\.'

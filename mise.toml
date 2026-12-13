@@ -1,0 +1,6 @@
+[tasks.lint-workflows]
+description = "Check GitHub Actions workflows"
+tools.actionlint = "1.7.12"
+tools.ghalint = "1.6.0"
+tools.zizmor = "1.33.1"
+run = ["actionlint", "ghalint run", "zizmor --strict-collection .github/workflows"]

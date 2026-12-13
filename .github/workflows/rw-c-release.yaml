@@ -9,8 +9,12 @@ on:
         required: true
         type: boolean
 
+permissions: {}
+
 jobs:
   build:
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -24,35 +28,41 @@ jobs:
           - os: macos-latest
             target: aarch64-apple-darwin
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: stable
           targets: ${{ matrix.target }}
       - uses: cargo-bins/cargo-binstall@e00d2c94cc0067b77737821097a62d91c0301baa # main
       - name: Install cbindgen
         run: cargo binstall cbindgen --locked --no-confirm --force
       - name: Install cross linker
         if: matrix.target == 'aarch64-unknown-linux-gnu'
-        uses: awalsh128/cache-apt-pkgs-action@553a35bb8ebd9fcabcb1c9451aa4c98e1b4ca8a9 # latest
+        uses: awalsh128/cache-apt-pkgs-action@553a35bb8ebd9fcabcb1c9451aa4c98e1b4ca8a9 # v1.6.3
         with:
           packages: gcc-aarch64-linux-gnu
           version: 1.0
       - name: Build and package
         shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
         run: |
           set -e
-          CMAKE_ARGS="-DRust_CARGO_TARGET=${{ matrix.target }} -DMOYOC_BUILD_TESTING=OFF"
-          if [ "${{ matrix.target }}" = "aarch64-unknown-linux-gnu" ]; then
-            CMAKE_ARGS="$CMAKE_ARGS -DCMAKE_C_COMPILER=aarch64-linux-gnu-gcc"
+          CMAKE_ARGS=("-DRust_CARGO_TARGET=$TARGET" -DMOYOC_BUILD_TESTING=OFF)
+          if [ "$TARGET" = "aarch64-unknown-linux-gnu" ]; then
+            CMAKE_ARGS+=(-DCMAKE_C_COMPILER=aarch64-linux-gnu-gcc)
           fi
-          cmake -S moyoc -B moyoc/build $CMAKE_ARGS
+          cmake -S moyoc -B moyoc/build "${CMAKE_ARGS[@]}"
           cmake --build moyoc/build
           VERSION=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')
-          DISTNAME=moyoc-$VERSION-${{ matrix.target }}
-          cmake --install moyoc/build --prefix moyoc/dist/$DISTNAME
-          tar czf moyoc/dist/$DISTNAME.tar.gz -C moyoc/dist $DISTNAME
+          DISTNAME=moyoc-$VERSION-$TARGET
+          cmake --install moyoc/build --prefix "moyoc/dist/$DISTNAME"
+          tar czf "moyoc/dist/$DISTNAME.tar.gz" -C moyoc/dist "$DISTNAME"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: moyoc-${{ matrix.target }}
@@ -63,6 +73,7 @@ jobs:
     if: ${{ ! inputs.dry_run }}
     needs: [build]
     runs-on: ubuntu-slim
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:
@@ -72,7 +83,8 @@ jobs:
           merge-multiple: true
           path: artifacts
       - name: Upload Release Assets
-        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3
+        # Replace existing assets when a release run is retried.
+        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3 # zizmor: ignore[superfluous-actions]
         with:
           files: artifacts/moyoc-*
           fail_on_unmatched_files: true

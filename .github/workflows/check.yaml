@@ -8,13 +8,36 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
+  lint-workflows:
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      with:
+        persist-credentials: false
+    - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      with:
+        install: false
+    - run: mise run lint-workflows
+      env:
+        ZIZMOR_GITHUB_TOKEN: ${{ github.token }}
+
   prek:
+    permissions:
+      contents: read
     runs-on: ubuntu-latest  # ubuntu-slim lacks cargo
+    timeout-minutes: 15
     env:
       SKIP: cbindgen
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      with:
+        persist-credentials: false
     - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
       with:
         python-version: '3.13'
@@ -23,23 +46,33 @@ jobs:
         extra_args: --all-files
 
   cargo-deny:
+    permissions:
+      contents: read
     runs-on: ubuntu-latest  # ubuntu-slim lacks docker
+    timeout-minutes: 15
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      with:
+        persist-credentials: false
     - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
     - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2
       with:
         rust-version: 1.85.0  # edition 2024
 
   release:
+    permissions:
+      contents: read
     if: github.event_name == 'pull_request' && github.base_ref == 'main' && startsWith(github.head_ref, 'tagpr-from-v')
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       with:
         fetch-depth: 0
         persist-credentials: false
-    - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+    - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+      with:
+        toolchain: stable
     - name: Verify the workspace version and lockfile
       run: |
         cargo metadata --locked --format-version 1 |
@@ -61,8 +94,10 @@ jobs:
 
   pass:
     name: ✅ Pass checks
-    needs: [prek, cargo-deny, release]
+    needs: [lint-workflows, prek, cargo-deny, release]
+    permissions: {}
     runs-on: ubuntu-latest # ubuntu-slim lacks python
+    timeout-minutes: 5
     steps:
       - name: Check all CI jobs
         uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # release/v1

@@ -8,9 +8,15 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   path-filter:
     runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       rust: ${{ steps.filter.outputs.rust }}
       python: ${{ steps.filter.outputs.python }}
@@ -18,6 +24,11 @@ jobs:
       wasm: ${{ steps.filter.outputs.wasm }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          # Load the filter file on PRs, and the history for local comparisons on pushes.
+          sparse-checkout: .github
+          fetch-depth: ${{ github.event_name == 'pull_request' && 1 || 0 }}
       - name: Filter paths
         id: filter
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4
@@ -25,42 +36,40 @@ jobs:
           filters: .github/filters.yaml
 
   rust:
+    permissions:
+      contents: read
     needs: path-filter
     if: ${{ needs.path-filter.outputs.rust == 'true' }}
-    uses: ./.github/workflows/rw-rust-tests.yaml
+    uses: ./.github/workflows/rw-rust-tests.yaml  # zizmor: ignore[self-repository]
 
   python:
+    permissions:
+      contents: read
     needs: path-filter
     if: ${{ needs.path-filter.outputs.python == 'true' }}
-    uses: ./.github/workflows/rw-python-tests.yaml
-    permissions:
-      id-token: write
-      contents: read
+    uses: ./.github/workflows/rw-python-tests.yaml  # zizmor: ignore[self-repository]
 
   c:
+    permissions:
+      contents: read
     needs: path-filter
     if: ${{ needs.path-filter.outputs.c == 'true' }}
-    uses: ./.github/workflows/rw-c-tests.yaml
+    uses: ./.github/workflows/rw-c-tests.yaml  # zizmor: ignore[self-repository]
 
   wasm:
+    permissions:
+      contents: read
     needs: path-filter
     if: ${{ needs.path-filter.outputs.wasm == 'true' }}
-    uses: ./.github/workflows/rw-wasm-release.yaml
-    with:
-      dry_run: true
-    permissions:
-      id-token: write
-      contents: write
+    uses: ./.github/workflows/rw-wasm-tests.yaml  # zizmor: ignore[self-repository]
 
   pass:
     if: always()
     name: ✅ Pass tests
-    needs: [rust, python, c]
+    needs: [path-filter, rust, python, c, wasm]
+    permissions: {}
     runs-on: ubuntu-slim
+    timeout-minutes: 5
     steps:
-      - if: needs.rust.result == 'failure'
-        run: exit 1
-      - if: needs.python.result == 'failure'
-        run: exit 1
-      - if: needs.c.result == 'failure'
+      - if: needs.path-filter.result != 'success' || contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
         run: exit 1

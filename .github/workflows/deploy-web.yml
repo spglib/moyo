@@ -23,10 +23,7 @@ on:
       - '.github/workflows/deploy-web.yml'
   workflow_dispatch:
 
-permissions:
-  contents: read
-  pages: write
-  id-token: write
+permissions: {}
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -34,13 +31,19 @@ concurrency:
 
 jobs:
   build:
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
+          toolchain: stable
           targets: wasm32-unknown-unknown
 
       - name: Install wasm-pack
@@ -69,7 +72,7 @@ jobs:
             moyo-wasm/package.json
 
       - name: Install npm 11
-        run: npm install --global npm@11.19.0
+        run: npm install --global npm@11.19.0  # zizmor: ignore[adhoc-packages] -- pinned CLI for the web build
 
       - name: Install web app dependencies
         working-directory: apps/web
@@ -124,9 +127,9 @@ jobs:
       - name: Assemble web viewer, Python docs and JS / WASM docs under the hub
         run: |
           set -e
-          cp -r apps/web/dist apps/landing/site/viewer
-          cp -r moyopy/site apps/landing/site/python
-          cp -r moyo-wasm/site apps/landing/site/js
+          cp -R apps/web/dist apps/landing/site/viewer
+          cp -R moyopy/site apps/landing/site/python
+          cp -R moyo-wasm/site apps/landing/site/js
 
       - name: Install Doxygen
         uses: awalsh128/cache-apt-pkgs-action@553a35bb8ebd9fcabcb1c9451aa4c98e1b4ca8a9 # v1.6.3
@@ -150,11 +153,7 @@ jobs:
           # downgrade the system markdown that Zensical needs.
           uvx ford ford.md
           zensical build --clean --strict
-          cp -r site ../apps/landing/site/c
-
-      - name: Configure Pages
-        if: github.event_name != 'pull_request'
-        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
+          cp -R site ../apps/landing/site/c
 
       - name: Upload Pages artifact
         if: github.event_name != 'pull_request'
@@ -166,10 +165,16 @@ jobs:
     if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - name: Configure Pages
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
