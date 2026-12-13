@@ -23,7 +23,7 @@ jobs:
       c: ${{ steps.filter.outputs.c }}
       wasm: ${{ steps.filter.outputs.wasm }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           # Load the filter file on PRs, and the history for local comparisons on pushes.
@@ -31,7 +31,7 @@ jobs:
           fetch-depth: ${{ github.event_name == 'pull_request' && 1 || 0 }}
       - name: Filter paths
         id: filter
-        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
           filters: .github/filters.yaml
 
