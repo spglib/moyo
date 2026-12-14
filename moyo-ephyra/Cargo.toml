@@ -1,0 +1,18 @@
+[package]
+name = "moyo-ephyra"
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Property-based tests of moyo with ephyra"
+
+# Standalone on purpose: keeps ephyra out of the main workspace manifests and lock file.
+[workspace]
+
+[dependencies]
+moyo = { path = "../moyo" }
+nalgebra = "0.35"
+ephyra = "0.0.1"
+
+# debug-assertions and overflow-checks stay on (test profile defaults).
+[profile.test]
+opt-level = 2
