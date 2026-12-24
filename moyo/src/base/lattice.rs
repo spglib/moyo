@@ -2,11 +2,15 @@ use nalgebra::base::{Matrix3, OMatrix, RowVector3, Vector3};
 use serde::{Deserialize, Serialize};
 
 use crate::math::{
-    delaunay_reduce, is_minkowski_reduced, is_niggli_reduced, minkowski_reduce, niggli_reduce,
+    checked_mul, delaunay_reduce, is_minkowski_reduced, is_niggli_reduced, minkowski_reduce,
+    niggli_reduce,
 };
 use crate::utils::to_3x3_slice;
 
 use super::error::MoyoError;
+
+/// Bases with a larger `Lattice::shear` are Minkowski reduced before a stepwise reduction
+const MAX_STEPWISE_SHEAR: f64 = 1e4;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 /// Representing basis vectors of a lattice
@@ -57,7 +61,7 @@ impl Lattice {
 
     /// Return a right-handed Niggli reduced lattice and transformation matrix to it.
     pub fn niggli_reduce(&self) -> Result<(Self, Matrix3<i32>), MoyoError> {
-        let (reduced_lattice, trans_mat) = self.unchecked_niggli_reduce();
+        let (reduced_lattice, trans_mat) = self.reduce_stepwise(niggli_reduce)?;
 
         if !reduced_lattice.is_niggli_reduced() {
             return Err(MoyoError::NiggliReductionError);
@@ -83,12 +87,29 @@ impl Lattice {
 
     /// Return a right-handed Delaunay reduced lattice and transformation matrix to it.
     pub fn delaunay_reduce(&self) -> Result<(Self, Matrix3<i32>), MoyoError> {
-        let (reduced_basis, trans_mat) = delaunay_reduce(&self.basis);
-        let reduced_lattice = Self {
-            basis: reduced_basis,
-        };
+        self.reduce_stepwise(delaunay_reduce)
+    }
 
-        Ok((reduced_lattice, trans_mat))
+    /// Apply `reduce`, whose run time and memory grow with the shear of the basis. A strongly
+    /// sheared basis is Minkowski reduced first.
+    fn reduce_stepwise(
+        &self,
+        reduce: fn(&Matrix3<f64>) -> (Matrix3<f64>, Matrix3<i32>),
+    ) -> Result<(Self, Matrix3<i32>), MoyoError> {
+        if self.shear() <= MAX_STEPWISE_SHEAR {
+            let (basis, trans_mat) = reduce(&self.basis);
+            return Ok((Self { basis }, trans_mat));
+        }
+        let (minkowski_lattice, minkowski_trans_mat) = self.minkowski_reduce()?;
+        let (basis, trans_mat) = reduce(&minkowski_lattice.basis);
+        let trans_mat = checked_mul(&minkowski_trans_mat, &trans_mat)
+            .ok_or(MoyoError::MinkowskiReductionError)?;
+        Ok((Self { basis }, trans_mat))
+    }
+
+    /// Product of the basis lengths over the volume, at most sqrt(2) for a Minkowski reduced basis
+    fn shear(&self) -> f64 {
+        self.basis.column_iter().map(|v| v.norm()).product::<f64>() / self.volume()
     }
 
     /// Return metric tensor of the basis vectors
@@ -180,6 +201,23 @@ mod tests {
                 assert!(reduced.is_niggli_reduced());
             }
         }
+    }
+
+    #[rstest]
+    #[case::niggli(Lattice::niggli_reduce)]
+    #[case::delaunay(Lattice::delaunay_reduce)]
+    fn test_reduction_of_strongly_sheared_basis(
+        #[case] reduce: fn(&Lattice) -> Result<(Lattice, Matrix3<i32>), MoyoError>,
+    ) {
+        // One step per unit of shear would take minutes and gigabytes
+        let lattice = Lattice::new(matrix![1.0, 0.0, 0.0; 1e9, 2.0, 0.0; 0.0, 0.0, 3.0]);
+        let (reduced, transformation) = reduce(&lattice).unwrap();
+        assert_relative_eq!(reduced.basis, lattice.basis * transformation.map(f64::from));
+        assert!(reduced.is_minkowski_reduced());
+
+        // The transformation does not fit in i32
+        let lattice = Lattice::new(matrix![1.0, 0.0, 0.0; 1e10, 2.0, 0.0; 0.0, 0.0, 3.0]);
+        assert!(reduce(&lattice).is_err());
     }
 
     #[test]

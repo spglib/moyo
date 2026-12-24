@@ -39,7 +39,7 @@ fn checked_round(x: f64) -> Option<i32> {
 }
 
 /// Matrix product, or None if an entry does not fit in i32
-fn checked_mul<N: Dim>(
+pub fn checked_mul<N: Dim>(
     lhs: &OMatrix<i32, N, N>,
     rhs: &OMatrix<i32, N, N>,
 ) -> Option<OMatrix<i32, N, N>>
