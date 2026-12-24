@@ -37,6 +37,15 @@ impl MagneticSpaceGroup {
                 .iter()
                 .map(|mops| &mops.operation.rotation),
         )?;
+        // No magnetic space group matches a NaN tolerance or a translation that is not finite.
+        // The steps below would report that as the failure of an intermediate identification.
+        if epsilon.is_nan()
+            || prim_mag_operations
+                .iter()
+                .any(|mops| !mops.operation.translation.iter().all(|e| e.is_finite()))
+        {
+            return Err(MoyoError::MagneticSpaceGroupTypeIdentificationError);
+        }
 
         let (ref_spg, construct_type) =
             identify_reference_space_group(prim_mag_operations, epsilon)
@@ -560,5 +569,36 @@ mod tests {
             MagneticSpaceGroup::new(&prim_mag_operations, 1e-8).unwrap_err(),
             MoyoError::ConstructTypeIdentificationError
         );
+    }
+
+    #[test]
+    fn test_magnetic_space_group_nan_epsilon() {
+        for uni_number in 1..=NUM_MAGNETIC_SPACE_GROUP_TYPES {
+            let prim_mag_operations = get_prim_mag_operations(uni_number as UNINumber);
+            assert_eq!(
+                MagneticSpaceGroup::new(&prim_mag_operations, f64::NAN).unwrap_err(),
+                MoyoError::MagneticSpaceGroupTypeIdentificationError
+            );
+        }
+    }
+
+    #[test]
+    fn test_magnetic_space_group_non_finite_translation() {
+        // Reference space group P4_1 with construct types 1 to 4
+        for uni_number in [667, 668, 669, 670] {
+            let prim_mag_operations = get_prim_mag_operations(uni_number);
+            for i in 0..prim_mag_operations.len() {
+                for axis in 0..3 {
+                    for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+                        let mut prim_mag_operations = prim_mag_operations.clone();
+                        prim_mag_operations[i].operation.translation[axis] = value;
+                        assert_eq!(
+                            MagneticSpaceGroup::new(&prim_mag_operations, 1e-8).unwrap_err(),
+                            MoyoError::MagneticSpaceGroupTypeIdentificationError
+                        );
+                    }
+                }
+            }
+        }
     }
 }

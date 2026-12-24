@@ -192,6 +192,82 @@ def test_identify_magnetic_space_group_without_ordinary_operation(
         )
 
 
+# A twofold axis along c: space group No. 3, layer group No. 3, and magnetic space group
+# UNI No. 8 without time reversal. The rotations are the same in SKEWED_BASIS.
+TWOFOLD_ROTATIONS = [IDENTITY, [[-1, 0, 0], [0, -1, 0], [0, 0, 1]]]
+NON_FINITE = [
+    pytest.param(float("nan"), id="nan"),
+    pytest.param(float("inf"), id="inf"),
+    pytest.param(float("-inf"), id="-inf"),
+]
+
+
+@pytest.mark.parametrize("basis", [None, SKEWED_BASIS], ids=["no_basis", "skewed_basis"])
+def test_identify_space_group_nan_epsilon(basis: list[list[float]] | None):
+    translations = [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]
+    assert SpaceGroup(TWOFOLD_ROTATIONS, translations, basis=basis).number == 3
+    with pytest.raises(ValueError, match="Space group type identification failed"):
+        SpaceGroup(TWOFOLD_ROTATIONS, translations, basis=basis, epsilon=float("nan"))
+
+
+@pytest.mark.parametrize("basis", [None, SKEWED_BASIS], ids=["no_basis", "skewed_basis"])
+@pytest.mark.parametrize("value", NON_FINITE)
+@pytest.mark.parametrize("operation", [0, 1], ids=["identity", "twofold"])
+def test_identify_space_group_non_finite_translation(
+    operation: int, value: float, basis: list[list[float]] | None
+):
+    translations = [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]
+    translations[operation][0] = value
+    with pytest.raises(ValueError, match="Space group type identification failed"):
+        SpaceGroup(TWOFOLD_ROTATIONS, translations, basis=basis)
+
+
+def test_identify_layer_group_nan_epsilon():
+    # With a basis, epsilon is also the tolerance of the layer lattice, which fails first
+    translations = [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]
+    assert LayerGroup(TWOFOLD_ROTATIONS, translations).number == 3
+    with pytest.raises(ValueError, match="Layer group type identification failed"):
+        LayerGroup(TWOFOLD_ROTATIONS, translations, epsilon=float("nan"))
+
+
+@pytest.mark.parametrize("basis", [None, SKEWED_BASIS], ids=["no_basis", "skewed_basis"])
+@pytest.mark.parametrize("value", NON_FINITE)
+@pytest.mark.parametrize("operation", [0, 1], ids=["identity", "twofold"])
+def test_identify_layer_group_non_finite_translation(
+    operation: int, value: float, basis: list[list[float]] | None
+):
+    translations = [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]
+    translations[operation][0] = value
+    with pytest.raises(ValueError, match="Layer group type identification failed"):
+        LayerGroup(TWOFOLD_ROTATIONS, translations, basis=basis)
+
+
+@pytest.mark.parametrize("basis", [None, SKEWED_BASIS], ids=["no_basis", "skewed_basis"])
+def test_identify_magnetic_space_group_nan_epsilon(basis: list[list[float]] | None):
+    translations = [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]
+    time_reversals = [False, False]
+    magnetic_space_group = MagneticSpaceGroup(
+        TWOFOLD_ROTATIONS, translations, time_reversals, basis=basis
+    )
+    assert magnetic_space_group.uni_number == 8
+    with pytest.raises(ValueError, match="Magnetic space group type identification failed"):
+        MagneticSpaceGroup(
+            TWOFOLD_ROTATIONS, translations, time_reversals, basis=basis, epsilon=float("nan")
+        )
+
+
+@pytest.mark.parametrize("basis", [None, SKEWED_BASIS], ids=["no_basis", "skewed_basis"])
+@pytest.mark.parametrize("value", NON_FINITE)
+@pytest.mark.parametrize("operation", [0, 1], ids=["identity", "twofold"])
+def test_identify_magnetic_space_group_non_finite_translation(
+    operation: int, value: float, basis: list[list[float]] | None
+):
+    translations = [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]
+    translations[operation][0] = value
+    with pytest.raises(ValueError, match="Magnetic space group type identification failed"):
+        MagneticSpaceGroup(TWOFOLD_ROTATIONS, translations, [False, False], basis=basis)
+
+
 @pytest.mark.parametrize(
     "number,expected",
     [

@@ -253,6 +253,40 @@ mod tests {
         }
     }
 
+    #[test]
+    fn test_layer_group_nan_epsilon() {
+        for entry in iter_layer_hall_symbol_entry() {
+            let lh_symbol = LayerHallSymbol::from_hall_number(entry.hall_number).unwrap();
+            let prim_operations = lh_symbol.primitive_traverse();
+            let setting = LayerSetting::HallNumber(entry.hall_number);
+            assert_eq!(
+                LayerGroup::new(&prim_operations, setting, f64::NAN).unwrap_err(),
+                MoyoError::LayerGroupTypeIdentificationError
+            );
+        }
+    }
+
+    #[test]
+    fn test_layer_group_non_finite_translation() {
+        let hall_number: LayerHallNumber = 30; // LG 17: p 2_1/b 1 1
+        let lh_symbol = LayerHallSymbol::from_hall_number(hall_number).unwrap();
+        let prim_operations = lh_symbol.primitive_traverse();
+        // Every operation counts, not only those that correspond to the generators
+        for i in 0..prim_operations.len() {
+            for axis in 0..3 {
+                for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+                    let mut prim_operations = prim_operations.clone();
+                    prim_operations[i].translation[axis] = value;
+                    let setting = LayerSetting::HallNumber(hall_number);
+                    assert_eq!(
+                        LayerGroup::new(&prim_operations, setting, 1e-8).unwrap_err(),
+                        MoyoError::LayerGroupTypeIdentificationError
+                    );
+                }
+            }
+        }
+    }
+
     /// Inputs in a non-canonical basis (the `:b` axis labelling for
     /// monoclinic-rectangular, the `b-ac` axis swap for orthorhombic)
     /// should round-trip to the LG's Standard Hall via the integral

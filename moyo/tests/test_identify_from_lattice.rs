@@ -311,3 +311,131 @@ fn layer_group_non_crystallographic_rotation_from_lattice() {
         );
     }
 }
+
+/// Copies of `operations`, each with one translation component that is not finite.
+fn non_finite_translations(operations: &Operations) -> Vec<Operations> {
+    let mut variants = vec![];
+    for i in 0..operations.len() {
+        for axis in 0..3 {
+            for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+                let mut variant = operations.clone();
+                variant[i].translation[axis] = value;
+                variants.push(variant);
+            }
+        }
+    }
+    variants
+}
+
+/// P4_1 in the bases of `skewed_lattices`.
+fn skewed_space_group_inputs() -> impl Iterator<Item = (Lattice, Operations)> {
+    let reference = operations_from_number(76, Setting::Standard, true).unwrap();
+    skewed_lattices()
+        .into_iter()
+        .zip(rebases())
+        .map(move |(lattice, rebase)| (lattice, rebase.transform_operations(&reference)))
+}
+
+#[test]
+fn space_group_nan_epsilon_from_lattice() {
+    for (lattice, input) in skewed_space_group_inputs() {
+        assert_eq!(
+            SpaceGroup::from_lattice(&lattice, &input, Setting::Standard, f64::NAN).unwrap_err(),
+            MoyoError::SpaceGroupTypeIdentificationError
+        );
+    }
+}
+
+#[test]
+fn space_group_non_finite_translation_from_lattice() {
+    for (lattice, input) in skewed_space_group_inputs() {
+        for input in non_finite_translations(&input) {
+            assert_eq!(
+                SpaceGroup::from_lattice(&lattice, &input, Setting::Standard, 1e-8).unwrap_err(),
+                MoyoError::SpaceGroupTypeIdentificationError
+            );
+        }
+    }
+}
+
+/// P4_1 reference groups of construct types I, II, III, and IV in the bases of
+/// `skewed_lattices`.
+fn skewed_magnetic_space_group_inputs() -> impl Iterator<Item = (Lattice, MagneticOperations)> {
+    [667, 668, 669, 670].into_iter().flat_map(|uni_number| {
+        let reference = magnetic_operations_from_uni_number(uni_number, true).unwrap();
+        skewed_lattices()
+            .into_iter()
+            .zip(rebases())
+            .map(move |(lattice, rebase)| {
+                (lattice, rebase.transform_magnetic_operations(&reference))
+            })
+    })
+}
+
+#[test]
+fn magnetic_space_group_nan_epsilon_from_lattice() {
+    for (lattice, input) in skewed_magnetic_space_group_inputs() {
+        assert_eq!(
+            MagneticSpaceGroup::from_lattice(&lattice, &input, f64::NAN).unwrap_err(),
+            MoyoError::MagneticSpaceGroupTypeIdentificationError
+        );
+    }
+}
+
+#[test]
+fn magnetic_space_group_non_finite_translation_from_lattice() {
+    for (lattice, input) in skewed_magnetic_space_group_inputs() {
+        let spatial_parts = input.iter().map(|op| op.operation.clone()).collect();
+        for spatial_parts in non_finite_translations(&spatial_parts) {
+            let input = spatial_parts
+                .into_iter()
+                .zip(&input)
+                .map(|(operation, original)| {
+                    MagneticOperation::from_operation(operation, original.time_reversal)
+                })
+                .collect();
+            assert_eq!(
+                MagneticSpaceGroup::from_lattice(&lattice, &input, 1e-8).unwrap_err(),
+                MoyoError::MagneticSpaceGroupTypeIdentificationError
+            );
+        }
+    }
+}
+
+/// Layer group p 2 1 1 (No. 8) in a basis that is not reduced.
+fn skewed_layer_group_input() -> (LayerLattice, Operations) {
+    let reference = operations_from_layer_number(8, LayerSetting::Standard, true).unwrap();
+    let rebase = UnimodularTransformation::new(
+        matrix![0, -1, 0; 1, 4, 0; 0, 0, 1],
+        vector![0.13, 0.27, 0.19],
+    );
+    let lattice = LayerLattice::new(
+        rebase.transform_lattice(&Lattice {
+            basis: Matrix3::from_diagonal(&vector![3.0, 4.0, 5.0]),
+        }),
+        1e-4,
+        AngleTolerance::Default,
+    )
+    .unwrap();
+    (lattice, rebase.transform_operations(&reference))
+}
+
+#[test]
+fn layer_group_nan_epsilon_from_lattice() {
+    let (lattice, input) = skewed_layer_group_input();
+    assert_eq!(
+        LayerGroup::from_lattice(&lattice, &input, LayerSetting::Standard, f64::NAN).unwrap_err(),
+        MoyoError::LayerGroupTypeIdentificationError
+    );
+}
+
+#[test]
+fn layer_group_non_finite_translation_from_lattice() {
+    let (lattice, input) = skewed_layer_group_input();
+    for input in non_finite_translations(&input) {
+        assert_eq!(
+            LayerGroup::from_lattice(&lattice, &input, LayerSetting::Standard, 1e-8).unwrap_err(),
+            MoyoError::LayerGroupTypeIdentificationError
+        );
+    }
+}

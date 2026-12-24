@@ -265,6 +265,11 @@ pub fn match_origin_shift(
         UnimodularTransformation::from_linear(*trans_mat).transform_operations(prim_operations);
     let mut hm_translations = HashMap::new();
     for operation in new_prim_operations.iter() {
+        // The equations below read only the translations that belong to the generators, so
+        // a translation that is not finite is rejected here
+        if !operation.translation.iter().all(|e| e.is_finite()) {
+            return None;
+        }
         hm_translations.insert(operation.rotation, operation.translation);
     }
 
@@ -325,10 +330,10 @@ pub fn solve_mod1(
 
     let x = (snf.r.map(|e| e as f64) * y).map(|e| e % 1.);
 
-    // Check solution
+    // Check solution. NaN compares false, so a NaN tolerance or residual needs its own test.
     let mut residual = a.map(|e| e as f64) * x - b;
     residual -= residual.map(|e| e.round()); // in [-0.5, 0.5]
-    if residual.iter().any(|e| e.abs() > epsilon) {
+    if epsilon.is_nan() || residual.iter().any(|e| e.is_nan() || e.abs() > epsilon) {
         return None;
     }
 
@@ -370,6 +375,39 @@ mod tests {
     }
 
     #[test]
+    fn test_solve_mod1_nan_epsilon() {
+        // 0 * x = 0 (mod 1) holds for every x, also when there is no equation at all
+        for num_equations in [3, 0] {
+            let a = OMatrix::<i32, Dyn, U3>::zeros(num_equations);
+            let b = OVector::<f64, Dyn>::zeros(num_equations);
+            assert_eq!(solve_mod1(&a, &b, EPS), Some(vector![0.0, 0.0, 0.0]));
+            assert_eq!(solve_mod1(&a, &b, f64::NAN), None);
+        }
+    }
+
+    #[test]
+    fn test_solve_mod1_non_finite_rhs() {
+        for a in [
+            OMatrix::<i32, Dyn, U3>::zeros(3),
+            OMatrix::<i32, Dyn, U3>::from_rows(&[
+                RowVector3::new(-2, 0, 0),
+                RowVector3::new(0, -2, 0),
+                RowVector3::new(0, 0, -2),
+            ]),
+        ] {
+            let b = OVector::<f64, Dyn>::zeros(3);
+            assert_eq!(solve_mod1(&a, &b, EPS), Some(vector![0.0, 0.0, 0.0]));
+            for i in 0..3 {
+                for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+                    let mut b = b.clone();
+                    b[i] = value;
+                    assert_eq!(solve_mod1(&a, &b, EPS), None);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn test_match_origin_shift_without_generators() {
         let hall_symbol = HallSymbol::from_hall_number(525).unwrap(); // F d -3 m
         let prim_operations = hall_symbol.primitive_traverse();
@@ -396,6 +434,44 @@ mod tests {
                 SpaceGroup::new(&prim_operations, Setting::Standard, EPS).unwrap_err(),
                 MoyoError::GeometricCrystalClassIdentificationError
             );
+        }
+    }
+
+    #[test]
+    fn test_space_group_nan_epsilon() {
+        use crate::base::MoyoError;
+
+        for hall_number in 1..=530 {
+            let hall_symbol = HallSymbol::from_hall_number(hall_number).unwrap();
+            let prim_operations = hall_symbol.primitive_traverse();
+            let setting = Setting::HallNumber(hall_number);
+            assert_eq!(
+                SpaceGroup::new(&prim_operations, setting, f64::NAN).unwrap_err(),
+                MoyoError::SpaceGroupTypeIdentificationError
+            );
+        }
+    }
+
+    #[test]
+    fn test_space_group_non_finite_translation() {
+        use crate::base::MoyoError;
+
+        let hall_number = 525; // F d -3 m
+        let hall_symbol = HallSymbol::from_hall_number(hall_number).unwrap();
+        let prim_operations = hall_symbol.primitive_traverse();
+        // Every operation counts, not only those that correspond to the generators
+        for i in 0..prim_operations.len() {
+            for axis in 0..3 {
+                for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+                    let mut prim_operations = prim_operations.clone();
+                    prim_operations[i].translation[axis] = value;
+                    let setting = Setting::HallNumber(hall_number);
+                    assert_eq!(
+                        SpaceGroup::new(&prim_operations, setting, EPS).unwrap_err(),
+                        MoyoError::SpaceGroupTypeIdentificationError
+                    );
+                }
+            }
         }
     }
 
