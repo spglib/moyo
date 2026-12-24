@@ -105,7 +105,7 @@ IDENTITY = [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
 SKEWED_BASIS = [[1.0, 0.0, 0.0], [4.0, 1.0, 0.0], [0.0, 0.0, 1.5]]
 INT32_MAX = 2**31 - 1
 INT32_MIN = -(2**31)
-# Trace and determinant belong to no crystallographic rotation
+# Integer matrices without a finite order
 NON_CRYSTALLOGRAPHIC_ROTATIONS = [
     pytest.param([[0, 0, 0], [0, 0, 0], [0, 0, 0]], id="singular"),
     pytest.param([[2, 0, 0], [0, 1, 0], [0, 0, 1]], id="determinant-2"),
@@ -115,6 +115,10 @@ NON_CRYSTALLOGRAPHIC_ROTATIONS = [
     ),
     pytest.param([[INT32_MAX] * 3] * 3, id="int32-max"),
     pytest.param([[INT32_MIN] * 3] * 3, id="int32-min"),
+    # Trace and determinant of the identity, the inversion, and a fourfold rotation
+    pytest.param([[1, 1, 0], [0, 1, 0], [0, 0, 1]], id="sheared-identity"),
+    pytest.param([[-1, 1, 0], [0, -1, 0], [0, 0, -1]], id="sheared-inversion"),
+    pytest.param([[0, 0, 1], [1, 0, -5], [0, 1, 1]], id="fourfold-trace-and-determinant"),
 ]
 
 
