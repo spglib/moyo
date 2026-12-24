@@ -34,6 +34,10 @@ impl SpaceGroup {
         setting: Setting,
         epsilon: f64,
     ) -> Result<Self, MoyoError> {
+        if !can_match_origin_shift(prim_operations, epsilon) {
+            return Err(MoyoError::SpaceGroupTypeIdentificationError);
+        }
+
         // point_group.trans_mat: self -> primitive
         let prim_rotations = project_rotations(prim_operations);
         let point_group = PointGroup::new(&prim_rotations)?;
@@ -41,9 +45,6 @@ impl SpaceGroup {
             "Arithmetic crystal class: No. {}",
             point_group.arithmetic_number
         );
-        if !can_match_origin_shift(prim_operations, epsilon) {
-            return Err(MoyoError::SpaceGroupTypeIdentificationError);
-        }
 
         for hall_number in setting.hall_numbers() {
             let entry = hall_symbol_entry(hall_number).unwrap();

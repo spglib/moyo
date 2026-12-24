@@ -58,6 +58,10 @@ impl LayerGroup {
         setting: LayerSetting,
         epsilon: f64,
     ) -> Result<Self, MoyoError> {
+        if !can_match_origin_shift(prim_layer_operations, epsilon) {
+            return Err(MoyoError::LayerGroupTypeIdentificationError);
+        }
+
         // Stage 1: match the layer arithmetic crystal class.
         let prim_rotations = project_rotations(prim_layer_operations);
         let layer_point_group = LayerPointGroup::new(&prim_rotations)?;
@@ -65,9 +69,6 @@ impl LayerGroup {
             "Layer point group: arithmetic_number={}",
             layer_point_group.arithmetic_number
         );
-        if !can_match_origin_shift(prim_layer_operations, epsilon) {
-            return Err(MoyoError::LayerGroupTypeIdentificationError);
-        }
 
         // Stages 2 + 3: for each candidate Hall, enumerate layer-block
         // normalizer conjugators that complete the SG-level match, and

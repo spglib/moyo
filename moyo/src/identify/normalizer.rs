@@ -39,7 +39,9 @@ pub fn integral_normalizer(
     let Ok(rotation_types) = identify_rotation_types(&prim_rotations) else {
         return vec![];
     };
-    if !can_match_origin_shift(prim_operations, epsilon) {
+    if !can_match_origin_shift(prim_operations, epsilon)
+        || !can_match_origin_shift(prim_generators, epsilon)
+    {
         return vec![];
     }
 
@@ -659,11 +661,13 @@ mod tests {
     #[test]
     fn test_integral_normalizer_non_finite_translation() {
         for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
-            let prim_operations = vec![Operation::new(
+            let broken = vec![Operation::new(
                 Rotation::identity(),
                 Translation::new(value, 0.0, 0.0),
             )];
-            assert!(integral_normalizer(&prim_operations, &vec![], EPS).is_empty());
+            // Of an operation, then of a generator
+            assert!(integral_normalizer(&broken, &vec![], EPS).is_empty());
+            assert!(integral_normalizer(&vec![Operation::identity()], &broken, EPS).is_empty());
         }
     }
 
