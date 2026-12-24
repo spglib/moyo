@@ -94,7 +94,8 @@ fn derive_small_generators(prim_operations: &[Operation]) -> PyResult<Vec<Operat
 ///     Translation vectors of the symmetry operations of the primitive cell.
 /// prim_generators : list\[int\] | None
 ///     Optional indices of operations to use as generators. If ``None``, a small generating
-///     set is derived automatically.
+///     set is derived automatically. The operations at these indices should generate the
+///     whole group, because a transformation is checked against the generators only.
 /// epsilon : float
 ///     Numerical tolerance for matching translations.
 #[pyfunction]

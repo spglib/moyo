@@ -174,6 +174,12 @@ def test_integral_normalizer_defaults_to_small_generators():
     assert all(len(transformation.origin_shift) == 3 for transformation in actual)
 
 
+def test_integral_normalizer_p1():
+    # The identity needs no generator, and every unimodular matrix normalizes it.
+    normalizer = integral_normalizer([[[1, 0, 0], [0, 1, 0], [0, 0, 1]]], [[0.0, 0.0, 0.0]])
+    assert len(normalizer) == 1
+
+
 def test_integral_normalizer_invalid_generator_index():
     operations = operations_from_number(158, primitive=True)
 
