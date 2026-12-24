@@ -347,7 +347,7 @@ fn find_conjugator_type4(
     let rotation_types = stabilized_prim_rotations
         .iter()
         .map(identify_rotation_type)
-        .collect::<Vec<_>>();
+        .collect::<Option<Vec<_>>>()?;
     for trans_mat_basis in iter_trans_mat_basis(
         stabilized_prim_rotations,
         rotation_types,

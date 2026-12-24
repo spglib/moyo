@@ -34,7 +34,11 @@ impl LayerPointGroup {
     /// `is_layer_block_form` before exposing them); this routine does
     /// not re-validate.
     pub fn new(prim_rotations: &Rotations) -> Result<Self, MoyoError> {
-        let rotation_types = prim_rotations.iter().map(identify_rotation_type).collect();
+        let rotation_types = prim_rotations
+            .iter()
+            .map(identify_rotation_type)
+            .collect::<Option<Vec<_>>>()
+            .ok_or(MoyoError::GeometricCrystalClassIdentificationError)?;
         let geometric_crystal_class = identify_geometric_crystal_class(&rotation_types)?;
         debug!(
             "Layer point group: geometric crystal class {:?}",
