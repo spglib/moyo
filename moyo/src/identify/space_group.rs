@@ -41,6 +41,9 @@ impl SpaceGroup {
             "Arithmetic crystal class: No. {}",
             point_group.arithmetic_number
         );
+        if !can_match_origin_shift(prim_operations, epsilon) {
+            return Err(MoyoError::SpaceGroupTypeIdentificationError);
+        }
 
         for hall_number in setting.hall_numbers() {
             let entry = hall_symbol_entry(hall_number).unwrap();
@@ -252,6 +255,16 @@ fn correction_transformation_matrices(
         }
     }
     corrections
+}
+
+/// Whether `match_origin_shift` can find an origin shift for some transformation matrix.
+/// It never does with a NaN `epsilon` or with a translation that is not finite, so callers
+/// that try many matrices ask this first.
+pub fn can_match_origin_shift(prim_operations: &Operations, epsilon: f64) -> bool {
+    !epsilon.is_nan()
+        && prim_operations
+            .iter()
+            .all(|operation| operation.translation.iter().all(|e| e.is_finite()))
 }
 
 /// Search for origin_shift such that (trans_mat, origin_shift) transforms <prim_operations> into <db_prim_generators>

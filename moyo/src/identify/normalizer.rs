@@ -5,7 +5,7 @@ use serde::Serialize;
 
 use super::point_group::{iter_trans_mat_basis, iter_unimodular_trans_mat};
 use super::rotation_type::identify_rotation_types;
-use super::space_group::match_origin_shift;
+use super::space_group::{can_match_origin_shift, match_origin_shift};
 use crate::base::{
     AngleTolerance, EPS, Lattice, MoyoError, Operation, Operations, ProperUnimodularTransformation,
     Rotation, Translation, UnimodularTransformation, project_rotations,
@@ -24,7 +24,8 @@ use crate::search::search_bravais_group;
 /// This function relies on the bounded search in `iter_unimodular_trans_mat`.
 /// For a non-reduced basis, the output is only best effort and may not be exhaustive.
 /// Only orientation-preserving conjugators (determinant +1) are returned.
-/// The output is empty if a rotation part is not a crystallographic rotation.
+/// The output is empty if a rotation part is not a crystallographic rotation, if a
+/// translation part is not finite, or if `epsilon` is NaN.
 pub fn integral_normalizer(
     prim_operations: &Operations,
     prim_generators: &Operations,
@@ -36,6 +37,9 @@ pub fn integral_normalizer(
     let Ok(rotation_types) = identify_rotation_types(&prim_rotations) else {
         return vec![];
     };
+    if !can_match_origin_shift(prim_operations, epsilon) {
+        return vec![];
+    }
 
     let mut conjugators = vec![];
     for trans_mat_basis in
@@ -638,6 +642,23 @@ mod tests {
                 assert_eq!(actual.linear(), expect.linear());
                 assert_eq!(actual.origin_shift(), expect.origin_shift());
             }
+        }
+    }
+
+    #[test]
+    fn test_integral_normalizer_nan_epsilon() {
+        let prim_operations = vec![Operation::identity()];
+        assert!(integral_normalizer(&prim_operations, &vec![], f64::NAN).is_empty());
+    }
+
+    #[test]
+    fn test_integral_normalizer_non_finite_translation() {
+        for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            let prim_operations = vec![Operation::new(
+                Rotation::identity(),
+                Translation::new(value, 0.0, 0.0),
+            )];
+            assert!(integral_normalizer(&prim_operations, &vec![], EPS).is_empty());
         }
     }
 

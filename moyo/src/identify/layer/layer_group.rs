@@ -2,6 +2,7 @@ use log::debug;
 use serde::Serialize;
 
 use super::super::rotation_type::identify_rotation_types;
+use super::super::space_group::can_match_origin_shift;
 use super::layer_point_group::LayerPointGroup;
 use super::normalizer::integral_normalizer_2_1;
 use crate::base::{
@@ -64,6 +65,9 @@ impl LayerGroup {
             "Layer point group: arithmetic_number={}",
             layer_point_group.arithmetic_number
         );
+        if !can_match_origin_shift(prim_layer_operations, epsilon) {
+            return Err(MoyoError::LayerGroupTypeIdentificationError);
+        }
 
         // Stages 2 + 3: for each candidate Hall, enumerate layer-block
         // normalizer conjugators that complete the SG-level match, and

@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use super::super::point_group::{iter_trans_mat_basis, iter_unimodular_trans_mat};
 use super::super::rotation_type::identify_rotation_types;
-use super::super::space_group::match_origin_shift;
+use super::super::space_group::{can_match_origin_shift, match_origin_shift};
 use crate::base::{Operations, UnimodularLinear, UnimodularTransformation, project_rotations};
 use crate::search::is_layer_block_form;
 
@@ -25,7 +25,8 @@ use crate::search::is_layer_block_form;
 /// Same input contract as [`super::super::integral_normalizer`]:
 /// `prim_operations` is expected in a reduced basis; the result is
 /// best-effort within `iter_unimodular_trans_mat`'s bounded search.
-/// The result is empty if a rotation part is not a crystallographic rotation.
+/// The result is empty if a rotation part is not a crystallographic rotation, if a
+/// translation part is not finite, or if `epsilon` is NaN.
 pub fn integral_normalizer_2_1(
     prim_operations: &Operations,
     prim_generators: &Operations,
@@ -37,6 +38,9 @@ pub fn integral_normalizer_2_1(
     let Ok(rotation_types) = identify_rotation_types(&prim_rotations) else {
         return vec![];
     };
+    if !can_match_origin_shift(prim_operations, epsilon) {
+        return vec![];
+    }
 
     let mut conjugators = vec![];
     for trans_mat_basis in
@@ -121,7 +125,7 @@ fn layer_exact_s_z(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::base::{EPS, Operation, Translation};
+    use crate::base::{EPS, Operation, Rotation, Translation};
     use crate::identify::rotation_type::non_crystallographic_rotations;
 
     #[test]
@@ -142,6 +146,27 @@ mod tests {
             let prim_operations = vec![Operation::identity()];
             let prim_generators = vec![Operation::new(rotation, Translation::zeros())];
             assert!(integral_normalizer_2_1(&prim_operations, &prim_generators, EPS).is_empty());
+        }
+    }
+
+    #[test]
+    fn test_integral_normalizer_2_1_nan_epsilon() {
+        let prim_operations = vec![Operation::identity()];
+        assert_eq!(
+            integral_normalizer_2_1(&prim_operations, &vec![], EPS).len(),
+            1
+        );
+        assert!(integral_normalizer_2_1(&prim_operations, &vec![], f64::NAN).is_empty());
+    }
+
+    #[test]
+    fn test_integral_normalizer_2_1_non_finite_translation() {
+        for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            let prim_operations = vec![Operation::new(
+                Rotation::identity(),
+                Translation::new(value, 0.0, 0.0),
+            )];
+            assert!(integral_normalizer_2_1(&prim_operations, &vec![], EPS).is_empty());
         }
     }
 }
