@@ -33,6 +33,12 @@ impl PrimitiveCell {
     /// Return primitive cell and transformation matrix from the primitive cell to the input cell
     /// Possible replacements for spglib/src/primitive.h::prm_get_primitive
     pub fn new(cell: &Cell, symprec: f64) -> Result<Self, MoyoError> {
+        // The determinant of a tiny basis underflows to zero, so it has no inverse
+        if cell.num_atoms() == 0 || cell.lattice.basis.try_inverse().is_none() {
+            debug!("The cell has no atoms or its basis is not invertible.");
+            return Err(MoyoError::PrimitiveCellError);
+        }
+
         // cell.lattice.basis * reduced_trans_mat = reduced_cell.lattice.basis
         let (reduced_lattice, reduced_trans_mat) = cell.lattice.minkowski_reduce()?;
         let reduced_cell =
