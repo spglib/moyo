@@ -38,6 +38,11 @@ fn checked_round(x: f64) -> Option<i32> {
     (x.abs() < (i32::MAX - 1) as f64).then(|| x.round() as i32)
 }
 
+/// Whether an entry and its negation fit in i32
+fn fits_i32(e: &i128) -> bool {
+    e.abs() <= i128::from(i32::MAX)
+}
+
 /// Matrix product, or None if an entry does not fit in i32
 fn checked_mul<N: Dim>(
     lhs: &OMatrix<i32, N, N>,
@@ -49,7 +54,7 @@ where
     let product = lhs.map(i128::from) * rhs.map(i128::from);
     product
         .iter()
-        .all(|&e| i32::try_from(e).is_ok())
+        .all(fits_i32)
         .then(|| product.map(|e| e as i32))
 }
 
@@ -60,7 +65,7 @@ fn inverse_fits_i32(trans_mat: &Matrix3<i32>) -> bool {
         wide.column(i)
             .cross(&wide.column((i + 1) % 3))
             .iter()
-            .all(|e| e.abs() <= i128::from(i32::MAX))
+            .all(fits_i32)
     })
 }
 
@@ -389,6 +394,8 @@ mod tests {
             matrix![1.0, 1e5, -3e5; 0.0, 1.0, 7e4; 0.0, 0.0, 1.0],
             // The transformation fits in i32, but its inverse has an entry of 1e10
             matrix![1.0, 1e5, 1e10; 0.0, 1.0, 1e5; 0.0, 0.0, 1.0],
+            // The transformation has i32::MIN, whose sign the handedness would flip
+            matrix![1.0, 32768.0, 0.0; 0.0, 1.0, -65536.0; 0.0, 0.0, -1.0],
             // The Gram matrix of the first two vectors is numerically singular
             matrix![
                 2f64.powi(-26), 2f64.powi(-27), 1.0;
@@ -396,8 +403,9 @@ mod tests {
                 0.0, 0.0, 2f64.powi(-1022);
             ],
         ] {
-            assert_eq!(minkowski_reduce(&basis), (basis, Matrix3::identity()));
-            assert!(!is_minkowski_reduced(&basis));
+            let (unreduced_basis, trans_mat) = minkowski_reduce(&basis);
+            assert!(!is_minkowski_reduced(&unreduced_basis));
+            assert_eq!(trans_mat.abs(), Matrix3::identity());
         }
 
         let basis = Matrix2::new(1.0, 1e10, 0.0, 1.0);
