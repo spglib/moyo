@@ -186,16 +186,18 @@ fn layer_group_witness_from_lattice() {
     );
 }
 
-/// The identity and one integer matrix whose trace and determinant belong to no
-/// crystallographic rotation, for each such matrix.
+/// The identity and one integer matrix that is not a crystallographic rotation, for each
+/// such matrix.
 fn non_crystallographic_operations() -> Vec<Operations> {
-    let rotations: [Rotation; 6] = [
+    let rotations: [Rotation; 7] = [
         Rotation::zeros(),
         matrix![2, 0, 0; 0, 1, 0; 0, 0, 1],
         matrix![3, 1, 0; 2, 1, 0; 0, 0, 1],
         matrix![i32::MAX, 0, 0; 0, i32::MAX, 0; 0, 0, i32::MAX],
         Rotation::from_element(i32::MAX),
         Rotation::from_element(i32::MIN),
+        // Trace and determinant of the inversion, but of infinite order
+        matrix![-1, 1, 0; 0, -1, 0; 0, 0, -1],
     ];
     rotations
         .into_iter()
