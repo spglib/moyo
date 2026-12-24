@@ -100,8 +100,9 @@ impl Normalizer {
     /// `prim_lattice` MUST be the primitive lattice; `prim_operations` and
     /// `prim_generators` MUST be expressed in that primitive basis. Passing a
     /// conventional (non-primitive) lattice is a usage error.
-    /// Returns [`MoyoError::InvalidPrimitiveOperationsError`] if `prim_generators`
-    /// do not match `prim_operations`, e.g. because a translation is not finite.
+    /// Returns [`MoyoError::InvalidPrimitiveOperationsError`] if a generator is not
+    /// one of `prim_operations` up to a lattice translation, or if a translation is
+    /// not finite.
     ///
     /// `symprec` and `angle_tolerance` control the tolerance for the
     /// Bravais-group enumeration and origin-shift matching.
@@ -134,6 +135,19 @@ impl Normalizer {
         let bravais = search_bravais_group(&reduced_lattice, symprec, angle_tolerance)?;
         let epsilon = symprec / reduced_lattice.volume().powf(1.0 / 3.0);
 
+        // Each generator has to be one of the operations up to a lattice translation
+        let is_operation = |generator: &Operation| {
+            reduced_operations.iter().any(|operation| {
+                operation.rotation == generator.rotation
+                    && (operation.translation - generator.translation)
+                        .iter()
+                        .all(|e| (e - e.round()).abs() <= epsilon)
+            })
+        };
+        if !reduced_generators.iter().all(is_operation) {
+            return Err(MoyoError::InvalidPrimitiveOperationsError);
+        }
+
         // 2. Filter linear parts that conjugate the point group to itself, then
         //    solve for the matching translation via match_origin_shift.
         let mut coset_representatives_reduced = Vec::new();
@@ -156,8 +170,8 @@ impl Normalizer {
                 coset_representatives_reduced.push(UnimodularTransformation::new(*p, origin_shift));
             }
         }
-        // The identity normalizes every group. Without it, the generators do not match the
-        // operations, e.g. because a translation is not finite.
+        // The identity normalizes every group. It matches unless the operations are
+        // inconsistent, e.g. because a translation is not finite.
         if coset_representatives_reduced.is_empty() {
             return Err(MoyoError::InvalidPrimitiveOperationsError);
         }
@@ -699,10 +713,15 @@ mod tests {
         let mut cases: Vec<(Operations, Operations)> = vec![
             // The generator is not one of the operations
             (vec![Operation::identity()], vec![twofold.clone()]),
-            // Its translation differs from that of the operation
+            // Its translation differs from that of the operation: along the axis, where no
+            // origin shift compensates, and across it, where one does
             (
                 vec![Operation::identity(), twofold.clone()],
                 vec![Operation::new(rotation, Translation::new(0.0, 0.0, 0.25))],
+            ),
+            (
+                vec![Operation::identity(), twofold.clone()],
+                vec![Operation::new(rotation, Translation::new(0.25, 0.0, 0.0))],
             ),
         ];
         for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
@@ -739,6 +758,29 @@ mod tests {
                     MoyoError::InvalidPrimitiveOperationsError
                 );
             }
+        }
+    }
+
+    #[test]
+    fn test_normalizer_generator_shifted_by_lattice_translation() {
+        let rotation = matrix![-1, 0, 0; 0, -1, 0; 0, 0, 1];
+        let prim_operations = vec![
+            Operation::identity(),
+            Operation::new(rotation, Translation::zeros()),
+        ];
+        let prim_generators = vec![Operation::new(rotation, Translation::new(1.0, -2.0, 3.0))];
+        for prim_lattice in [cubic_lattice(1.0), sheared_cubic_lattice()] {
+            let normalizer = Normalizer::from_lattice(
+                &prim_lattice,
+                &prim_operations,
+                &prim_generators,
+                TEST_SYMPREC,
+                TEST_ANGLE,
+                false,
+            )
+            .unwrap();
+            // 4/mmm fixes the twofold axis of the cubic lattice
+            assert_eq!(normalizer.coset_representatives.len(), 16);
         }
     }
 
