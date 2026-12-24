@@ -20,8 +20,8 @@ class MoyoAdapter:
     ) -> Structure:
         """Convert a Moyo Cell to a pymatgen Structure.
 
-        If the Cell was created from a disordered Structure, the unique_species_mapping should be
-        provided to reconstruct the original species.
+        If the Cell was created with from_disordered_structure, the unique_species_mapping should
+        be provided to reconstruct the original species.
 
         Parameters
         ----------
@@ -29,7 +29,7 @@ class MoyoAdapter:
             The Moyo Cell to convert.
         unique_species_mapping : dict[int, Composition] | None
             A mapping from integer indices used in the Moyo Cell to the original pymatgen
-            SpeciesLike objects. If None, assumes the Cell was created from an ordered Structure.
+            SpeciesLike objects. If None, assumes the numbers of the Cell are atomic numbers.
 
         Returns
         -------
@@ -140,7 +140,7 @@ class MoyoNonCollinearMagneticAdapter:
     ) -> Structure:
         """Convert a Moyo NonCollinearMagneticCell to a pymatgen Structure.
 
-        If the NonCollinearMagneticCell was created from a disordered Structure, the
+        If the NonCollinearMagneticCell was created with from_disordered_structure, the
         unique_species_mapping should be provided to reconstruct the original species.
 
         Parameters
@@ -149,8 +149,8 @@ class MoyoNonCollinearMagneticAdapter:
             The Moyo NonCollinearMagneticCell to convert.
         unique_species_mapping : dict[int, Composition] | None
             A mapping from integer indices used in the Moyo NonCollinearMagneticCell to the
-            original pymatgen SpeciesLike objects. If None, assumes the NonCollinearMagneticCell
-            was created from an ordered Structure.
+            original pymatgen SpeciesLike objects. If None, assumes the numbers of the
+            NonCollinearMagneticCell are atomic numbers.
 
         Returns
         -------
