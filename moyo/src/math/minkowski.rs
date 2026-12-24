@@ -403,9 +403,11 @@ mod tests {
                 0.0, 0.0, 2f64.powi(-1022);
             ],
         ] {
-            let (unreduced_basis, trans_mat) = minkowski_reduce(&basis);
-            assert!(!is_minkowski_reduced(&unreduced_basis));
-            assert_eq!(trans_mat.abs(), Matrix3::identity());
+            // Only the handedness is normalized
+            let sign = if basis.determinant() < 0.0 { -1 } else { 1 };
+            let unreduced = (basis * f64::from(sign), Matrix3::identity() * sign);
+            assert_eq!(minkowski_reduce(&basis), unreduced);
+            assert!(!is_minkowski_reduced(&basis));
         }
 
         let basis = Matrix2::new(1.0, 1e10, 0.0, 1.0);
