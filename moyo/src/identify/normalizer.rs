@@ -135,18 +135,29 @@ impl Normalizer {
         let bravais = search_bravais_group(&reduced_lattice, symprec, angle_tolerance)?;
         let epsilon = symprec / reduced_lattice.volume().powf(1.0 / 3.0);
 
-        // Each generator has to be one of the operations up to a lattice translation
-        let is_operation = |generator: &Operation| {
-            reduced_operations.iter().any(|operation| {
-                operation.rotation == generator.rotation
-                    && (operation.translation - generator.translation)
-                        .iter()
-                        .all(|e| (e - e.round()).abs() <= epsilon)
+        // Each generator has to be one of the operations up to a lattice translation. The
+        // search below takes that operation, so the result does not depend on how the
+        // translation of the generator was rounded.
+        let is_congruent = |lhs: &Translation, rhs: &Translation| {
+            lhs.iter().zip(rhs.iter()).all(|(a, b)| {
+                // Reduce modulo 1 first: a difference of large values loses its fraction
+                let diff = (a - a.round()) - (b - b.round());
+                (diff - diff.round()).abs() <= epsilon
             })
         };
-        if !reduced_generators.iter().all(is_operation) {
-            return Err(MoyoError::InvalidPrimitiveOperationsError);
-        }
+        let reduced_generators = reduced_generators
+            .iter()
+            .map(|generator| {
+                reduced_operations
+                    .iter()
+                    .find(|operation| {
+                        operation.rotation == generator.rotation
+                            && is_congruent(&operation.translation, &generator.translation)
+                    })
+                    .cloned()
+            })
+            .collect::<Option<Operations>>()
+            .ok_or(MoyoError::InvalidPrimitiveOperationsError)?;
 
         // 2. Filter linear parts that conjugate the point group to itself, then
         //    solve for the matching translation via match_origin_shift.
@@ -723,6 +734,17 @@ mod tests {
                 vec![Operation::identity(), twofold.clone()],
                 vec![Operation::new(rotation, Translation::new(0.25, 0.0, 0.0))],
             ),
+            // The difference of the two translations rounds to an integer
+            (
+                vec![
+                    Operation::identity(),
+                    Operation::new(rotation, Translation::new(0.25, 0.0, 0.0)),
+                ],
+                vec![Operation::new(
+                    rotation,
+                    Translation::new(2.0_f64.powi(53), 0.0, 0.0),
+                )],
+            ),
         ];
         for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
             let translation = Translation::new(value, 0.0, 0.0);
@@ -782,6 +804,37 @@ mod tests {
             // 4/mmm fixes the twofold axis of the cubic lattice
             assert_eq!(normalizer.coset_representatives.len(), 16);
         }
+    }
+
+    #[test]
+    fn test_normalizer_generator_within_tolerance() {
+        // A generator within the tolerance of an operation stands for that operation, so
+        // the result is that of the exact generator. An origin shift along c would
+        // compensate the difference.
+        let rotation = matrix![1, 0, 0; 0, -1, 0; 0, 0, -1];
+        let prim_operations = vec![
+            Operation::identity(),
+            Operation::new(rotation, Translation::zeros()),
+        ];
+        let coset_representatives = |translation: Translation| {
+            Normalizer::from_lattice(
+                &orthorhombic_lattice(1.0, 2.0, 16.0),
+                &prim_operations,
+                &vec![Operation::new(rotation, translation)],
+                TEST_SYMPREC,
+                TEST_ANGLE,
+                false,
+            )
+            .unwrap()
+            .coset_representatives
+            .iter()
+            .map(|cr| (*cr.linear(), *cr.origin_shift()))
+            .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            coset_representatives(Translation::new(0.0, 0.0, 1.0 / 65536.0)),
+            coset_representatives(Translation::zeros())
+        );
     }
 
     #[test]
