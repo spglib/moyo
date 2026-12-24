@@ -41,6 +41,10 @@ impl LayerLattice {
         if na == 0.0 || nb == 0.0 || nc == 0.0 {
             return Err(MoyoError::DegenerateLattice);
         }
+        // Not even a zero deviation is within such a tolerance (zero or NaN)
+        if !is_angle_within_tolerance(0.0, na, nb, symprec, angle_tolerance) {
+            return Err(MoyoError::TooSmallToleranceError);
+        }
 
         let dev_ca = c.angle(&a) - PI / 2.0;
         let dev_cb = c.angle(&b) - PI / 2.0;
@@ -116,6 +120,7 @@ impl LayerLattice {
 #[cfg(test)]
 mod tests {
     use nalgebra::matrix;
+    use rstest::rstest;
 
     use super::*;
 
@@ -153,6 +158,20 @@ mod tests {
         assert!(matches!(
             LayerLattice::new(lattice, TEST_SYMPREC, AngleTolerance::Default),
             Err(MoyoError::AperiodicAxisNotOrthogonal { .. })
+        ));
+    }
+
+    #[rstest]
+    #[case::zero(0.0, AngleTolerance::Default)]
+    #[case::nan(f64::NAN, AngleTolerance::Default)]
+    #[case::negative_angle(TEST_SYMPREC, AngleTolerance::Radian(-1.0))]
+    fn test_layer_lattice_new_rejects_unusable_tolerance(
+        #[case] symprec: f64,
+        #[case] angle_tolerance: AngleTolerance,
+    ) {
+        assert!(matches!(
+            LayerLattice::new(Lattice::new(Matrix3::identity()), symprec, angle_tolerance),
+            Err(MoyoError::TooSmallToleranceError)
         ));
     }
 
