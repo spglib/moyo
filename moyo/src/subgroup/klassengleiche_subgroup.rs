@@ -69,12 +69,7 @@ pub fn enumerate_klassengleiche_subgroups(
 ) -> Result<Vec<KlassengleicheSubgroupConjugacyClass>, MoyoError> {
     FiniteGroup::from_operations(prim_operations, epsilon)?;
     let quotient = AffineQuotient::new(prim_operations, transformation, epsilon)?;
-    let subgroups = quotient
-        .group
-        .enumerate_subgroups()
-        .into_iter()
-        .filter(|subgroup| quotient.is_complement(subgroup))
-        .collect::<Vec<_>>();
+    let subgroups = quotient.enumerate_complements();
 
     let mut classes = Vec::new();
     for conjugacy_class in quotient.group.conjugacy_classes(&subgroups) {
@@ -225,6 +220,14 @@ mod tests {
                 .len(),
             7
         );
+    }
+
+    #[test]
+    fn test_enumerate_without_listing_all_quotient_subgroups() {
+        // Fm-3m: the quotient of order 384 has far too many subgroups to list
+        let operations = operations_from_number(225, Setting::Spglib, true).unwrap();
+        let classes = enumerate_klassengleiche_subgroups_by_index(&operations, 8, 1e-8).unwrap();
+        assert_eq!(classes.len(), 8);
     }
 
     #[test]
