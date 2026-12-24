@@ -161,5 +161,10 @@ int main(void) {
 
     moyo_dataset_free(dataset);
 
+    // A Hall number outside the database returns NULL
+    assert(moyo_dataset_new(basis, positions, numbers, num_atoms, symprec,
+                            angle_tolerance, MOYO_SETTING_HALL_NUMBER, 531,
+                            rotate_basis) == NULL);
+
     return 0;
 }
