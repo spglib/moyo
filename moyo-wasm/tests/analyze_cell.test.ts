@@ -57,6 +57,11 @@ describe("analyze_cell", () => {
       '{"lattice":{"basis":[1,0,0,0,1,0,0,0,1]},"positions":[[0,0,0],["invalid",0.5,0.5]],"numbers":[1,1]}',
       /JSON does not match expected Cell structure:/,
     ],
+    [
+      "positions and numbers of different lengths",
+      '{"lattice":{"basis":[1,0,0,0,1,0,0,0,1]},"positions":[[0,0,0]],"numbers":[1,2]}',
+      /JSON does not match expected Cell structure: positions and numbers should be the same length/,
+    ],
   ])("should handle %s with helpful error", (_, input, expected_error) => {
     expect(() => analyze_cell(input, 1e-4, "Standard")).toThrow(expected_error);
   });
