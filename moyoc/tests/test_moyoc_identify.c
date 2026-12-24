@@ -5,6 +5,14 @@
 
 #include "moyoc.h"
 
+// The identity and a singular matrix, which is not a crystallographic rotation
+static const int32_t non_crystallographic_rotations[2][3][3] = {
+    {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, {{0, 0, 0}, {0, 0, 0}, {0, 0, 0}}};
+static const double zero_translations[2][3] = {{0.0, 0.0, 0.0}, {0.0, 0.0, 0.0}};
+// Not reduced, so identification changes the basis of the operations first
+static const double skewed_basis[3][3] = {
+    {1.0, 0.0, 0.0}, {4.0, 1.0, 0.0}, {0.0, 0.0, 1.5}};
+
 void test_point_group(void) {
     // P3c1 (no. 158) -> arithmetic crystal class 45 (3m1P)
     MoyoOperations *operations =
@@ -33,6 +41,11 @@ void test_point_group(void) {
     const int32_t identity_rotation[1][3][3] = {{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}};
     assert(moyo_point_group_new(NULL, 1, NULL) == NULL);
     assert(moyo_point_group_new(identity_rotation, 0, NULL) == NULL);
+
+    // A matrix that is not a crystallographic rotation returns NULL
+    assert(moyo_point_group_new(non_crystallographic_rotations, 2, NULL) == NULL);
+    assert(moyo_point_group_new(non_crystallographic_rotations, 2, skewed_basis) ==
+           NULL);
 }
 
 void test_space_group(void) {
@@ -62,6 +75,13 @@ void test_space_group(void) {
                                 MOYO_SETTING_HALL_NUMBER, 0, -1.0) == NULL);
 
     moyo_operations_free(operations);
+
+    // A matrix that is not a crystallographic rotation returns NULL
+    assert(moyo_space_group_new(non_crystallographic_rotations, zero_translations, 2,
+                                NULL, MOYO_SETTING_STANDARD, -1, -1.0) == NULL);
+    assert(moyo_space_group_new(non_crystallographic_rotations, zero_translations, 2,
+                                skewed_basis, MOYO_SETTING_STANDARD, -1,
+                                -1.0) == NULL);
 }
 
 void test_layer_group(void) {
@@ -91,6 +111,13 @@ void test_layer_group(void) {
     moyo_layer_group_free(layer_group_with_basis);
 
     moyo_operations_free(operations);
+
+    // A matrix that is not a crystallographic rotation returns NULL
+    assert(moyo_layer_group_new(non_crystallographic_rotations, zero_translations, 2,
+                                NULL, MOYO_LAYER_SETTING_STANDARD, -1, -1.0) == NULL);
+    assert(moyo_layer_group_new(non_crystallographic_rotations, zero_translations, 2,
+                                skewed_basis, MOYO_LAYER_SETTING_STANDARD, -1,
+                                -1.0) == NULL);
 }
 
 void test_magnetic_space_group(void) {
@@ -114,6 +141,28 @@ void test_magnetic_space_group(void) {
                NULL, magnetic_operations->num_operations, NULL, -1.0) == NULL);
 
     moyo_magnetic_operations_free(magnetic_operations);
+
+    // A matrix that is not a crystallographic rotation returns NULL, with or without
+    // time reversal
+    const bool time_reversals[2][2] = {{false, false}, {false, true}};
+    for (int i = 0; i < 2; i++) {
+        assert(moyo_magnetic_space_group_new(non_crystallographic_rotations,
+                                             zero_translations, time_reversals[i], 2,
+                                             NULL, -1.0) == NULL);
+        assert(moyo_magnetic_space_group_new(non_crystallographic_rotations,
+                                             zero_translations, time_reversals[i], 2,
+                                             skewed_basis, -1.0) == NULL);
+    }
+
+    // Operations without an ordinary operation return NULL: the identity with time
+    // reversal alone
+    const bool time_reversed[1] = {true};
+    assert(moyo_magnetic_space_group_new(non_crystallographic_rotations,
+                                         zero_translations, time_reversed, 1, NULL,
+                                         -1.0) == NULL);
+    assert(moyo_magnetic_space_group_new(non_crystallographic_rotations,
+                                         zero_translations, time_reversed, 1,
+                                         skewed_basis, -1.0) == NULL);
 }
 
 int main(void) {
