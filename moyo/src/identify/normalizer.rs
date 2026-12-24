@@ -136,37 +136,31 @@ impl Normalizer {
         let epsilon = symprec / reduced_lattice.volume().powf(1.0 / 3.0);
 
         // Each generator has to be one of the operations up to a lattice translation. The
-        // translations are compared after bringing them into [-0.5, 0.5] in the input
-        // basis, because a large one loses its fraction in the basis change. Subtracting
-        // the nearest integer is exact.
-        let to_reduced_modulo_1 = |operations: &Operations| {
-            let wrapped: Operations = operations
-                .iter()
-                .map(|operation| {
-                    let translation = operation.translation.map(|e| e - e.round());
-                    Operation::new(operation.rotation, translation)
-                })
-                .collect();
-            to_reduced.transform_operations(&wrapped)
-        };
-        let wrapped_operations = to_reduced_modulo_1(prim_operations);
-        let wrapped_generators = to_reduced_modulo_1(prim_generators);
+        // translations are subtracted modulo 1 in the input basis, where a large one still
+        // has its fraction, and the difference is then expressed in the reduced basis.
+        let translation_to_reduced = to_reduced.inverse().linear_as_f64();
         // The search below takes each generator moved onto its operation, so the result
-        // does not depend on a difference within the tolerance.
-        let reduced_generators = reduced_generators
+        // does not depend on a difference within the tolerance. The generator keeps its
+        // own lattice translation, which decides between equivalent origin shifts.
+        let reduced_generators = prim_generators
             .iter()
-            .zip(&wrapped_generators)
-            .map(|(generator, wrapped_generator)| {
-                wrapped_operations
+            .zip(&reduced_generators)
+            .map(|(prim_generator, reduced_generator)| {
+                prim_operations
                     .iter()
-                    .filter(|operation| operation.rotation == generator.rotation)
+                    .filter(|operation| operation.rotation == prim_generator.rotation)
                     .map(|operation| {
-                        (operation.translation - wrapped_generator.translation)
-                            .map(|e| e - e.round())
+                        let difference = operation
+                            .translation
+                            .zip_map(&prim_generator.translation, difference_modulo_1);
+                        (translation_to_reduced * difference).map(|e| e - e.round())
                     })
                     .find(|difference| difference.iter().all(|e| e.abs() <= epsilon))
                     .map(|difference| {
-                        Operation::new(generator.rotation, generator.translation + difference)
+                        Operation::new(
+                            reduced_generator.rotation,
+                            reduced_generator.translation + difference,
+                        )
                     })
             })
             .collect::<Option<Operations>>()
@@ -282,6 +276,22 @@ impl Normalizer {
             }
         }
         operations
+    }
+}
+
+/// `a - b` modulo 1, in [-0.5, 0.5]. Subtracting the nearest integer from each
+/// number is exact. Next to +/- 1 the difference is taken from the half-cell
+/// boundary, where it would otherwise cancel.
+fn difference_modulo_1(a: f64, b: f64) -> f64 {
+    let a = a - a.round();
+    let b = b - b.round();
+    let difference = a - b;
+    if difference > 0.5 {
+        (a - 0.5) - (b + 0.5)
+    } else if difference < -0.5 {
+        (a + 0.5) - (b - 0.5)
+    } else {
+        difference
     }
 }
 
@@ -860,25 +870,36 @@ mod tests {
     }
 
     #[test]
-    fn test_normalizer_generator_beyond_small_tolerance() {
-        // A negative translation next to zero is not rounded to a lattice translation
+    fn test_normalizer_generator_next_to_small_tolerance() {
+        // A difference of a few ulp is not rounded away, neither next to a lattice
+        // translation nor next to half of one
         let inversion = -Rotation::identity();
-        let translation = Translation::new(-(2.0_f64.powi(-56)), 0.0, 0.0);
-        let normalizer = Normalizer::from_lattice(
-            &cubic_lattice(1.0),
-            &vec![
-                Operation::identity(),
-                Operation::new(inversion, Translation::zeros()),
-            ],
-            &vec![Operation::new(inversion, translation)],
-            2.0_f64.powi(-58),
-            TEST_ANGLE,
-            false,
-        );
-        assert_eq!(
-            normalizer.unwrap_err(),
-            MoyoError::InvalidPrimitiveOperationsError
-        );
+        let normalizer = |operation_x: f64, generator_x: f64, symprec: f64| {
+            Normalizer::from_lattice(
+                &cubic_lattice(1.0),
+                &vec![
+                    Operation::identity(),
+                    Operation::new(inversion, Translation::new(operation_x, 0.0, 0.0)),
+                ],
+                &vec![Operation::new(
+                    inversion,
+                    Translation::new(generator_x, 0.0, 0.0),
+                )],
+                symprec,
+                TEST_ANGLE,
+                false,
+            )
+        };
+        for (operation_x, generator_x, difference) in [
+            (0.0, -(2.0_f64.powi(-56)), 2.0_f64.powi(-56)),
+            (0.5, 0.5 - 2.0_f64.powi(-54), 2.0_f64.powi(-54)),
+        ] {
+            assert_eq!(
+                normalizer(operation_x, generator_x, difference / 4.0).unwrap_err(),
+                MoyoError::InvalidPrimitiveOperationsError
+            );
+            assert!(normalizer(operation_x, generator_x, difference * 2.0).is_ok());
+        }
     }
 
     #[test]
