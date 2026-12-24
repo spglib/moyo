@@ -99,6 +99,10 @@ impl FiniteGroup {
         self.table.len()
     }
 
+    pub(super) fn multiply(&self, lhs: usize, rhs: usize) -> usize {
+        self.table[lhs][rhs]
+    }
+
     pub(super) fn enumerate_subgroups(&self) -> Vec<Vec<usize>> {
         let trivial = vec![self.identity];
         let mut seen = BTreeSet::from([trivial.clone()]);
