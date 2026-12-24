@@ -96,6 +96,8 @@ impl Normalizer {
     /// `prim_lattice` MUST be the primitive lattice; `prim_operations` and
     /// `prim_generators` MUST be expressed in that primitive basis. Passing a
     /// conventional (non-primitive) lattice is a usage error.
+    /// Returns [`MoyoError::InvalidPrimitiveOperationsError`] if `prim_generators`
+    /// do not match `prim_operations`, e.g. because a translation is not finite.
     ///
     /// `symprec` and `angle_tolerance` control the tolerance for the
     /// Bravais-group enumeration and origin-shift matching.
@@ -149,6 +151,11 @@ impl Normalizer {
             {
                 coset_representatives_reduced.push(UnimodularTransformation::new(*p, origin_shift));
             }
+        }
+        // The identity normalizes every group. Without it, the generators do not match the
+        // operations, e.g. because a translation is not finite.
+        if coset_representatives_reduced.is_empty() {
+            return Err(MoyoError::InvalidPrimitiveOperationsError);
         }
 
         // 3. Translation subgroup (discrete part) and continuous directions:
@@ -681,6 +688,71 @@ mod tests {
             let prim_generators = vec![Operation::new(rotation, Translation::zeros())];
             assert!(integral_normalizer(&prim_operations, &prim_generators, EPS).is_empty());
         }
+    }
+
+    #[test]
+    fn test_normalizer_generators_not_matching_operations() {
+        let rotation = matrix![-1, 0, 0; 0, -1, 0; 0, 0, 1];
+        let twofold = Operation::new(rotation, Translation::zeros());
+        let mut cases: Vec<(Operations, Operations)> = vec![
+            // The generator is not one of the operations
+            (vec![Operation::identity()], vec![twofold.clone()]),
+            // Its translation differs from that of the operation
+            (
+                vec![Operation::identity(), twofold.clone()],
+                vec![Operation::new(rotation, Translation::new(0.0, 0.0, 0.25))],
+            ),
+        ];
+        for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            let translation = Translation::new(value, 0.0, 0.0);
+            let broken_twofold = Operation::new(rotation, translation);
+            // A translation that is not finite: of the identity, of another operation, and
+            // of a generator
+            cases.push((
+                vec![Operation::new(Rotation::identity(), translation)],
+                vec![],
+            ));
+            cases.push((
+                vec![Operation::identity(), broken_twofold.clone()],
+                vec![twofold.clone()],
+            ));
+            cases.push((
+                vec![Operation::identity(), twofold.clone()],
+                vec![broken_twofold],
+            ));
+        }
+
+        for (prim_operations, prim_generators) in cases {
+            for prim_lattice in [cubic_lattice(1.0), sheared_cubic_lattice()] {
+                let normalizer = Normalizer::from_lattice(
+                    &prim_lattice,
+                    &prim_operations,
+                    &prim_generators,
+                    TEST_SYMPREC,
+                    TEST_ANGLE,
+                    false,
+                );
+                assert_eq!(
+                    normalizer.unwrap_err(),
+                    MoyoError::InvalidPrimitiveOperationsError
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn test_normalizer_p1_without_generators() {
+        // Every element of the Bravais group normalizes the identity alone
+        let normalizer = Normalizer::from_lattice(
+            &sheared_cubic_lattice(),
+            &vec![Operation::identity()],
+            &vec![],
+            TEST_SYMPREC,
+            TEST_ANGLE,
+            false,
+        )
+        .unwrap();
+        assert_eq!(normalizer.coset_representatives.len(), 48);
     }
 
     /// Lattice that is not reduced, so that the operations change their basis.
