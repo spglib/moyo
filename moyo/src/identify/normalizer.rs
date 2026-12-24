@@ -139,27 +139,35 @@ impl Normalizer {
         // translations are subtracted modulo 1 in the input basis, where a large one still
         // has its fraction, and the difference is then expressed in the reduced basis.
         let translation_to_reduced = to_reduced.inverse().linear_as_f64();
-        // The search below takes each generator moved onto its operation, so the result
-        // does not depend on a difference within the tolerance. The generator keeps its
-        // own lattice translation, which decides between equivalent origin shifts.
+        // The search below takes the matching operation in place of each generator, so the
+        // result does not depend on a difference within the tolerance. The operation is
+        // moved to the lattice translation of the generator, which decides between
+        // equivalent origin shifts.
         let reduced_generators = prim_generators
             .iter()
             .zip(&reduced_generators)
             .map(|(prim_generator, reduced_generator)| {
                 prim_operations
                     .iter()
-                    .filter(|operation| operation.rotation == prim_generator.rotation)
-                    .map(|operation| {
-                        let difference = operation
+                    .zip(&reduced_operations)
+                    .filter(|(prim_operation, _)| {
+                        prim_operation.rotation == prim_generator.rotation
+                    })
+                    .find(|(prim_operation, _)| {
+                        let difference = prim_operation
                             .translation
                             .zip_map(&prim_generator.translation, difference_modulo_1);
-                        (translation_to_reduced * difference).map(|e| e - e.round())
+                        (translation_to_reduced * difference)
+                            .iter()
+                            .all(|e| (e - e.round()).abs() <= epsilon)
                     })
-                    .find(|difference| difference.iter().all(|e| e.abs() <= epsilon))
-                    .map(|difference| {
+                    .map(|(_, reduced_operation)| {
+                        let lattice_translation = (reduced_generator.translation
+                            - reduced_operation.translation)
+                            .map(|e| e.round());
                         Operation::new(
-                            reduced_generator.rotation,
-                            reduced_generator.translation + difference,
+                            reduced_operation.rotation,
+                            reduced_operation.translation + lattice_translation,
                         )
                     })
             })
@@ -841,32 +849,48 @@ mod tests {
     #[test]
     fn test_normalizer_generator_within_tolerance() {
         // A generator within the tolerance of an operation stands for that operation, so
-        // the result is that of the exact generator. An origin shift along c would
-        // compensate the difference.
-        let rotation = matrix![1, 0, 0; 0, -1, 0; 0, 0, -1];
-        let prim_operations = vec![
-            Operation::identity(),
-            Operation::new(rotation, Translation::zeros()),
-        ];
-        let coset_representatives = |translation: Translation| {
-            Normalizer::from_lattice(
-                &orthorhombic_lattice(1.0, 2.0, 16.0),
-                &prim_operations,
-                &vec![Operation::new(rotation, translation)],
+        // the result is that of the exact generator
+        for (lattice, rotation, translation, difference, symprec) in [
+            // An origin shift along c would compensate the difference
+            (
+                orthorhombic_lattice(1.0, 2.0, 16.0),
+                matrix![1, 0, 0; 0, -1, 0; 0, 0, -1],
+                Translation::zeros(),
+                Translation::new(0.0, 0.0, 1.0 / 65536.0),
                 TEST_SYMPREC,
-                TEST_ANGLE,
-                false,
-            )
-            .unwrap()
-            .coset_representatives
-            .iter()
-            .map(|cr| (*cr.linear(), *cr.origin_shift()))
-            .collect::<Vec<_>>()
-        };
-        assert_eq!(
-            coset_representatives(Translation::new(0.0, 0.0, 1.0 / 65536.0)),
-            coset_representatives(Translation::zeros())
-        );
+            ),
+            // No origin shift compensates a difference along the screw axis, and the
+            // basis change of the generator rounds a few ulp
+            (
+                sheared_cubic_lattice(),
+                matrix![1, 8, 0; 0, -1, 0; 0, 0, -1],
+                Translation::new(0.0, 0.125, 0.0),
+                Translation::new(3.0 * 2.0_f64.powi(-56), 0.0, 0.0),
+                7.0 * 2.0_f64.powi(-57),
+            ),
+        ] {
+            let prim_operations =
+                vec![Operation::identity(), Operation::new(rotation, translation)];
+            let coset_representatives = |translation: Translation| {
+                Normalizer::from_lattice(
+                    &lattice,
+                    &prim_operations,
+                    &vec![Operation::new(rotation, translation)],
+                    symprec,
+                    TEST_ANGLE,
+                    false,
+                )
+                .unwrap()
+                .coset_representatives
+                .iter()
+                .map(|cr| (*cr.linear(), *cr.origin_shift()))
+                .collect::<Vec<_>>()
+            };
+            assert_eq!(
+                coset_representatives(translation + difference),
+                coset_representatives(translation)
+            );
+        }
     }
 
     #[test]
