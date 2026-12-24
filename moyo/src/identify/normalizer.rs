@@ -136,13 +136,14 @@ impl Normalizer {
         let epsilon = symprec / reduced_lattice.volume().powf(1.0 / 3.0);
 
         // Each generator has to be one of the operations up to a lattice translation. The
-        // translations are compared after bringing them into [0, 1) in the input basis,
-        // because a large one loses its fraction in the basis change.
+        // translations are compared after bringing them into [-0.5, 0.5] in the input
+        // basis, because a large one loses its fraction in the basis change. Subtracting
+        // the nearest integer is exact.
         let to_reduced_modulo_1 = |operations: &Operations| {
             let wrapped: Operations = operations
                 .iter()
                 .map(|operation| {
-                    let translation = operation.translation.map(|e| e.rem_euclid(1.0));
+                    let translation = operation.translation.map(|e| e - e.round());
                     Operation::new(operation.rotation, translation)
                 })
                 .collect();
@@ -855,6 +856,28 @@ mod tests {
         assert_eq!(
             coset_representatives(Translation::new(0.0, 0.0, 1.0 / 65536.0)),
             coset_representatives(Translation::zeros())
+        );
+    }
+
+    #[test]
+    fn test_normalizer_generator_beyond_small_tolerance() {
+        // A negative translation next to zero is not rounded to a lattice translation
+        let inversion = -Rotation::identity();
+        let translation = Translation::new(-(2.0_f64.powi(-56)), 0.0, 0.0);
+        let normalizer = Normalizer::from_lattice(
+            &cubic_lattice(1.0),
+            &vec![
+                Operation::identity(),
+                Operation::new(inversion, Translation::zeros()),
+            ],
+            &vec![Operation::new(inversion, translation)],
+            2.0_f64.powi(-58),
+            TEST_ANGLE,
+            false,
+        );
+        assert_eq!(
+            normalizer.unwrap_err(),
+            MoyoError::InvalidPrimitiveOperationsError
         );
     }
 
