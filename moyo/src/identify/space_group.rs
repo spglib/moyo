@@ -311,7 +311,8 @@ pub fn solve_mod1(
     let snf = SNF::new(a);
     let mut y = Vector3::<f64>::zeros();
     let lb = snf.l.map(|e| e as f64) * b;
-    for i in 0..3 {
+    // Without equations, snf.d has no diagonal entry and every x is a solution
+    for i in 0..a.nrows().min(3) {
         if snf.d[(i, i)] == 0 {
             let lbi = lb[i] - lb[i].round();
             if lbi.abs() > epsilon {
@@ -358,6 +359,27 @@ mod tests {
         let b = OVector::<f64, Dyn>::from_row_slice(&[0.0, 0.0, 0.0, 0.0, 0.5, 0.0]);
         let x = solve_mod1(&a, &b, EPS);
         assert_eq!(x, None);
+    }
+
+    #[test]
+    fn test_solve_mod1_without_equations() {
+        let a = OMatrix::<i32, Dyn, U3>::zeros(0);
+        let b = OVector::<f64, Dyn>::zeros(0);
+        let x = solve_mod1(&a, &b, EPS);
+        assert_eq!(x, Some(vector![0.0, 0.0, 0.0]));
+    }
+
+    #[test]
+    fn test_match_origin_shift_without_generators() {
+        let hall_symbol = HallSymbol::from_hall_number(525).unwrap(); // F d -3 m
+        let prim_operations = hall_symbol.primitive_traverse();
+        let trans_mat = matrix![
+            0, 1, 0;
+            0, 0, 1;
+            1, 0, 0;
+        ];
+        let origin_shift = super::match_origin_shift(&prim_operations, &trans_mat, &vec![], EPS);
+        assert_eq!(origin_shift, Some(vector![0.0, 0.0, 0.0]));
     }
 
     #[test]

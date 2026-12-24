@@ -230,6 +230,40 @@ def test_integral_normalizer_defaults_to_small_generators():
     assert all(len(transformation.origin_shift) == 3 for transformation in actual)
 
 
+def test_integral_normalizer_p1():
+    # The identity alone needs no generator
+    operations = operations_from_number(1, primitive=True)
+
+    normalizer = integral_normalizer(operations.rotations, operations.translations)
+
+    assert len(normalizer) == 1
+    assert all(_determinant(transformation.linear) == 1 for transformation in normalizer)
+
+
+@pytest.mark.parametrize(
+    "number",
+    [
+        1,  # P1
+        227,  # Fd-3m
+    ],
+)
+def test_integral_normalizer_without_generators(number: int):
+    operations = operations_from_number(number, primitive=True)
+
+    actual = integral_normalizer(operations.rotations, operations.translations, prim_generators=[])
+    # The identity operation constrains a conjugator as little as no generator does
+    expected = integral_normalizer(
+        operations.rotations,
+        operations.translations,
+        prim_generators=[operations.rotations.index(IDENTITY)],
+    )
+
+    assert len(actual) == 1
+    assert [transformation.serialize_json() for transformation in actual] == [
+        transformation.serialize_json() for transformation in expected
+    ]
+
+
 @pytest.mark.parametrize("rotation", NON_CRYSTALLOGRAPHIC_ROTATIONS)
 def test_integral_normalizer_non_crystallographic_rotation(rotation: list[list[int]]):
     rotations = [IDENTITY, rotation]
@@ -249,3 +283,8 @@ def test_integral_normalizer_invalid_generator_index():
             operations.translations,
             prim_generators=[len(operations)],
         )
+
+
+def _determinant(matrix: list[list[int]]) -> int:
+    (a, b, c), (d, e, f), (g, h, i) = matrix
+    return a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g)

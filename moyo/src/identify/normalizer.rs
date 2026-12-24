@@ -621,6 +621,27 @@ mod tests {
     }
 
     #[test]
+    fn test_integral_normalizer_without_generators() {
+        // P 1 and F d -3 m
+        for hall_number in [1, 525] {
+            let hall_symbol = HallSymbol::from_hall_number(hall_number).unwrap();
+            let prim_operations = hall_symbol.primitive_traverse();
+
+            let actual = integral_normalizer(&prim_operations, &vec![], EPS);
+            // The identity operation constrains a conjugator as little as no generator does
+            let expect = integral_normalizer(&prim_operations, &vec![Operation::identity()], EPS);
+
+            assert_eq!(actual.len(), 1);
+            assert_eq!(actual.len(), expect.len());
+            for (actual, expect) in actual.iter().zip(&expect) {
+                assert_eq!(actual.determinant(), 1);
+                assert_eq!(actual.linear(), expect.linear());
+                assert_eq!(actual.origin_shift(), expect.origin_shift());
+            }
+        }
+    }
+
+    #[test]
     fn test_integral_normalizer_non_crystallographic_operation() {
         for rotation in non_crystallographic_rotations() {
             let prim_operations = vec![
