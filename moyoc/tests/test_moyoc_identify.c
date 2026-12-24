@@ -156,13 +156,13 @@ void test_magnetic_space_group(void) {
 
     // Operations without an ordinary operation return NULL: the identity with time
     // reversal alone
+    const int32_t identity_rotation[1][3][3] = {{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}};
     const bool time_reversed[1] = {true};
-    assert(moyo_magnetic_space_group_new(non_crystallographic_rotations,
-                                         zero_translations, time_reversed, 1, NULL,
+    assert(moyo_magnetic_space_group_new(identity_rotation, zero_translations,
+                                         time_reversed, 1, NULL, -1.0) == NULL);
+    assert(moyo_magnetic_space_group_new(identity_rotation, zero_translations,
+                                         time_reversed, 1, skewed_basis,
                                          -1.0) == NULL);
-    assert(moyo_magnetic_space_group_new(non_crystallographic_rotations,
-                                         zero_translations, time_reversed, 1,
-                                         skewed_basis, -1.0) == NULL);
 }
 
 int main(void) {
