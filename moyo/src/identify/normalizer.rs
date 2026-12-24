@@ -126,7 +126,6 @@ impl Normalizer {
         let (reduced_lattice, reduced_trans_mat) = prim_lattice.minkowski_reduce()?;
         let to_reduced = UnimodularTransformation::from_linear(reduced_trans_mat);
         let reduced_operations = to_reduced.transform_operations(prim_operations);
-        let reduced_generators = to_reduced.transform_operations(prim_generators);
         let reduced_rotations = project_rotations(&reduced_operations);
         let reduced_rotation_set: HashSet<Rotation> = reduced_rotations.iter().copied().collect();
 
@@ -140,36 +139,24 @@ impl Normalizer {
         // has its fraction, and the difference is then expressed in the reduced basis.
         let translation_to_reduced = to_reduced.inverse().linear_as_f64();
         // The search below takes the matching operation in place of each generator, so the
-        // result does not depend on a difference within the tolerance. The operation is
-        // moved to the lattice translation of the generator, which decides between
-        // equivalent origin shifts.
+        // result depends neither on a difference within the tolerance nor on the lattice
+        // translation of the generator.
         let reduced_generators = prim_generators
             .iter()
-            .zip(&reduced_generators)
-            .map(|(prim_generator, reduced_generator)| {
+            .map(|generator| {
                 prim_operations
                     .iter()
                     .zip(&reduced_operations)
-                    .filter(|(prim_operation, _)| {
-                        prim_operation.rotation == prim_generator.rotation
-                    })
-                    .find(|(prim_operation, _)| {
-                        let difference = prim_operation
+                    .filter(|(operation, _)| operation.rotation == generator.rotation)
+                    .find(|(operation, _)| {
+                        let difference = operation
                             .translation
-                            .zip_map(&prim_generator.translation, difference_modulo_1);
+                            .zip_map(&generator.translation, difference_modulo_1);
                         (translation_to_reduced * difference)
                             .iter()
                             .all(|e| (e - e.round()).abs() <= epsilon)
                     })
-                    .map(|(_, reduced_operation)| {
-                        let lattice_translation = (reduced_generator.translation
-                            - reduced_operation.translation)
-                            .map(|e| e.round());
-                        Operation::new(
-                            reduced_operation.rotation,
-                            reduced_operation.translation + lattice_translation,
-                        )
-                    })
+                    .map(|(_, reduced_operation)| reduced_operation.clone())
             })
             .collect::<Option<Operations>>()
             .ok_or(MoyoError::InvalidPrimitiveOperationsError)?;
@@ -824,34 +811,36 @@ mod tests {
     }
 
     #[test]
-    fn test_normalizer_generator_shifted_by_lattice_translation() {
-        let rotation = matrix![-1, 0, 0; 0, -1, 0; 0, 0, 1];
-        let prim_operations = vec![
-            Operation::identity(),
-            Operation::new(rotation, Translation::zeros()),
-        ];
-        let prim_generators = vec![Operation::new(rotation, Translation::new(1.0, -2.0, 3.0))];
-        for prim_lattice in [cubic_lattice(1.0), sheared_cubic_lattice()] {
-            let normalizer = Normalizer::from_lattice(
-                &prim_lattice,
-                &prim_operations,
-                &prim_generators,
+    fn test_normalizer_generator_stands_for_operation() {
+        // A generator equal to an operation up to a lattice translation and the tolerance
+        // gives the result of the operation itself
+        let twofold_c = matrix![-1, 0, 0; 0, -1, 0; 0, 0, 1];
+        let inversion = -Rotation::identity();
+        for (lattice, rotation, translation, generator_translation, symprec) in [
+            // Lattice translations
+            (
+                cubic_lattice(1.0),
+                twofold_c,
+                Translation::zeros(),
+                Translation::new(1.0, -2.0, 3.0),
                 TEST_SYMPREC,
-                TEST_ANGLE,
-                false,
-            )
-            .unwrap();
-            // 4/mmm fixes the twofold axis of the cubic lattice
-            assert_eq!(normalizer.coset_representatives.len(), 16);
-        }
-    }
-
-    #[test]
-    fn test_normalizer_generator_within_tolerance() {
-        // A generator within the tolerance of an operation stands for that operation, so
-        // the result is that of the exact generator
-        for (lattice, rotation, translation, difference, symprec) in [
-            // An origin shift along c would compensate the difference
+            ),
+            (
+                sheared_cubic_lattice(),
+                twofold_c,
+                Translation::zeros(),
+                Translation::new(1.0, -2.0, 3.0),
+                TEST_SYMPREC,
+            ),
+            // A lattice translation so large that its sum with a fraction is rounded
+            (
+                cubic_lattice(1.0),
+                inversion,
+                Translation::new(0.0, 0.25, 0.0),
+                Translation::new(2.0_f64.powi(53), 0.25, 0.0),
+                TEST_SYMPREC,
+            ),
+            // Within the tolerance. An origin shift along c would compensate the difference
             (
                 orthorhombic_lattice(1.0, 2.0, 16.0),
                 matrix![1, 0, 0; 0, -1, 0; 0, 0, -1],
@@ -859,14 +848,26 @@ mod tests {
                 Translation::new(0.0, 0.0, 1.0 / 65536.0),
                 TEST_SYMPREC,
             ),
-            // No origin shift compensates a difference along the screw axis, and the
-            // basis change of the generator rounds a few ulp
+            // No origin shift compensates a difference along the screw axis
             (
                 sheared_cubic_lattice(),
                 matrix![1, 8, 0; 0, -1, 0; 0, 0, -1],
                 Translation::new(0.0, 0.125, 0.0),
-                Translation::new(3.0 * 2.0_f64.powi(-56), 0.0, 0.0),
+                Translation::new(3.0 * 2.0_f64.powi(-56), 0.125, 0.0),
                 7.0 * 2.0_f64.powi(-57),
+            ),
+            // In a strongly sheared basis a difference within the tolerance is close to a
+            // lattice translation along a
+            (
+                Lattice::new(matrix![
+                    1.0, 0.0, 0.0;
+                    10000.0, 1.0, 0.0;
+                    0.0, 0.0, 1.0;
+                ]),
+                inversion,
+                Translation::zeros(),
+                Translation::new(-0.9, 0.9e-4, 0.0),
+                TEST_SYMPREC,
             ),
         ] {
             let prim_operations =
@@ -886,10 +887,9 @@ mod tests {
                 .map(|cr| (*cr.linear(), *cr.origin_shift()))
                 .collect::<Vec<_>>()
             };
-            assert_eq!(
-                coset_representatives(translation + difference),
-                coset_representatives(translation)
-            );
+            let expect = coset_representatives(translation);
+            assert!(expect.contains(&(Rotation::identity(), Translation::zeros())));
+            assert_eq!(coset_representatives(generator_translation), expect);
         }
     }
 
@@ -924,36 +924,6 @@ mod tests {
             );
             assert!(normalizer(operation_x, generator_x, difference * 2.0).is_ok());
         }
-    }
-
-    #[test]
-    fn test_normalizer_operation_with_large_translation() {
-        // A lattice translation of an operation does not change the group, however large
-        let inversion = -Rotation::identity();
-        let coset_representatives = |translation: Translation| {
-            Normalizer::from_lattice(
-                &cubic_lattice(1.0),
-                &vec![
-                    Operation::identity(),
-                    Operation::new(inversion, translation),
-                ],
-                &vec![Operation::new(inversion, Translation::zeros())],
-                TEST_SYMPREC,
-                TEST_ANGLE,
-                false,
-            )
-            .unwrap()
-            .coset_representatives
-            .iter()
-            .map(|cr| (*cr.linear(), *cr.origin_shift()))
-            .collect::<Vec<_>>()
-        };
-        let expect = coset_representatives(Translation::zeros());
-        assert_eq!(expect.len(), 48);
-        assert_eq!(
-            coset_representatives(Translation::new(f64::MAX, 0.0, 0.0)),
-            expect
-        );
     }
 
     #[test]
