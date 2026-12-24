@@ -160,6 +160,38 @@ def test_identify_magnetic_space_group_non_crystallographic_rotation(
         )
 
 
+@pytest.mark.parametrize("basis", [None, SKEWED_BASIS], ids=["no_basis", "skewed_basis"])
+def test_identify_magnetic_space_group_without_operations(basis: list[list[float]] | None):
+    with pytest.raises(ValueError, match="Construct type identification failed"):
+        MagneticSpaceGroup([], [], [], basis=basis)
+
+
+@pytest.mark.parametrize("basis", [None, SKEWED_BASIS], ids=["no_basis", "skewed_basis"])
+@pytest.mark.parametrize(
+    "uni_number",
+    [
+        668,  # BNS 76.8, type II
+        669,  # BNS 76.9, type III
+        670,  # BNS 76.10, type IV
+    ],
+)
+def test_identify_magnetic_space_group_without_ordinary_operation(
+    uni_number: int, basis: list[list[float]] | None
+):
+    magnetic_operations = magnetic_operations_from_uni_number(uni_number, primitive=True)
+    time_reversed = [
+        i for i, time_reversal in enumerate(magnetic_operations.time_reversals) if time_reversal
+    ]
+    assert time_reversed
+    with pytest.raises(ValueError, match="Construct type identification failed"):
+        MagneticSpaceGroup(
+            prim_rotations=[magnetic_operations.rotations[i] for i in time_reversed],
+            prim_translations=[magnetic_operations.translations[i] for i in time_reversed],
+            prim_time_reversals=[True] * len(time_reversed),
+            basis=basis,
+        )
+
+
 @pytest.mark.parametrize(
     "number,expected",
     [

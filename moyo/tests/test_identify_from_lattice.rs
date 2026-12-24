@@ -1,8 +1,8 @@
 use nalgebra::{Matrix3, matrix, vector};
 
 use moyo::base::{
-    AngleTolerance, Lattice, LayerLattice, MagneticOperation, MoyoError, Operation, Operations,
-    Rotation, Rotations, UnimodularTransformation,
+    AngleTolerance, Lattice, LayerLattice, MagneticOperation, MagneticOperations, MoyoError,
+    Operation, Operations, Rotation, Rotations, UnimodularTransformation,
 };
 use moyo::data::{
     HallSymbol, LayerSetting, Setting, hall_symbol_entry, magnetic_operations_from_uni_number,
@@ -264,6 +264,30 @@ fn magnetic_space_group_non_crystallographic_rotation_from_lattice() {
                     MoyoError::GeometricCrystalClassIdentificationError
                 );
             }
+        }
+    }
+}
+
+#[test]
+fn magnetic_space_group_without_ordinary_operation_from_lattice() {
+    // No operation at all, and only the time-reversed operations of the P4_1
+    // reference groups of construct types II, III, and IV.
+    let mut inputs: Vec<MagneticOperations> = vec![vec![]];
+    for uni_number in [668, 669, 670] {
+        let reference = magnetic_operations_from_uni_number(uni_number, true).unwrap();
+        inputs.push(
+            reference
+                .into_iter()
+                .filter(|operation| operation.time_reversal)
+                .collect(),
+        );
+    }
+    for lattice in skewed_lattices() {
+        for input in &inputs {
+            assert_eq!(
+                MagneticSpaceGroup::from_lattice(&lattice, input, 1e-8).unwrap_err(),
+                MoyoError::ConstructTypeIdentificationError
+            );
         }
     }
 }
