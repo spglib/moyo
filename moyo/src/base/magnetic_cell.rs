@@ -3,7 +3,7 @@ use core::fmt::Debug;
 use nalgebra::Vector3;
 
 use crate::utils::to_3_slice;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, de};
 
 use super::action::RotationMagneticMomentAction;
 use super::cell::{AtomicSpecie, Cell, Position};
@@ -117,7 +117,7 @@ impl NonCollinear {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct MagneticCell<M: MagneticMoment> {
     pub cell: Cell,
     pub magnetic_moments: Vec<M>,
@@ -150,11 +150,44 @@ impl<M: MagneticMoment> MagneticCell<M> {
     }
 }
 
+impl<'de, M> Deserialize<'de> for MagneticCell<M>
+where
+    M: MagneticMoment + Deserialize<'de>,
+{
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        // The fields are deserialized through a mirror before the lengths are compared.
+        // The mirror shares the name so that errors still refer to `struct MagneticCell`.
+        #[derive(Deserialize)]
+        struct MagneticCell<M> {
+            cell: Cell,
+            magnetic_moments: Vec<M>,
+        }
+
+        let MagneticCell {
+            cell,
+            magnetic_moments,
+        } = MagneticCell::<M>::deserialize(deserializer)?;
+        if cell.positions.len() != magnetic_moments.len() {
+            return Err(de::Error::custom(
+                "positions and magnetic_moments should be the same length",
+            ));
+        }
+        Ok(Self {
+            cell,
+            magnetic_moments,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::panic;
 
     use nalgebra::{matrix, vector};
+    use rstest::rstest;
     use serde::Serialize;
     use serde::de::DeserializeOwned;
     use serde_json::{Value, json};
@@ -200,6 +233,16 @@ mod tests {
         assert_eq!(serde_json::to_string(&deserialized).unwrap(), expected);
     }
 
+    /// Error message of deserializing `json` as a magnetic cell with moments of type `M`
+    fn deserialization_error<M>(json: Value) -> String
+    where
+        M: MagneticMoment + DeserializeOwned,
+    {
+        serde_json::from_value::<MagneticCell<M>>(json)
+            .unwrap_err()
+            .to_string()
+    }
+
     #[test]
     fn test_mismatched_length() {
         let result =
@@ -243,5 +286,35 @@ mod tests {
             serde_json::from_value(magnetic_cell_json(0, json!([]))).unwrap();
         assert_eq!(non_collinear.num_atoms(), 0);
         assert!(non_collinear.magnetic_moments.is_empty());
+    }
+
+    #[rstest]
+    #[case::fewer_moments(2, 1)]
+    #[case::more_moments(1, 2)]
+    fn test_deserialize_mismatched_length(#[case] num_sites: usize, #[case] num_moments: usize) {
+        let collinear = magnetic_cell_json(num_sites, json!(vec![1.0; num_moments]));
+        let non_collinear =
+            magnetic_cell_json(num_sites, json!(vec![[0.0, 0.0, 1.0]; num_moments]));
+        for message in [
+            deserialization_error::<Collinear>(collinear),
+            deserialization_error::<NonCollinear>(non_collinear),
+        ] {
+            assert!(
+                message.contains("positions and magnetic_moments should be the same length"),
+                "{message}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_deserialize_mismatched_numbers() {
+        // The lengths of the embedded cell are checked as well
+        let mut json = magnetic_cell_json(2, json!([1.0, 1.0]));
+        json["cell"]["numbers"] = json!([1]);
+        let message = deserialization_error::<Collinear>(json);
+        assert!(
+            message.contains("positions and numbers should be the same length"),
+            "{message}"
+        );
     }
 }
