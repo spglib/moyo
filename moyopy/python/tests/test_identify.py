@@ -63,6 +63,22 @@ def test_identify_space_group_unknown_hall_number(
         )
 
 
+def test_identify_space_group_nan_epsilon():
+    operations = operations_from_number(225, primitive=True)
+    with pytest.raises(ValueError, match="Space group type identification failed"):
+        SpaceGroup(operations.rotations, operations.translations, epsilon=float("nan"))
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf")])
+@pytest.mark.parametrize("index", range(4))
+def test_identify_space_group_non_finite_translation(index: int, value: float):
+    operations = operations_from_number(16, primitive=True)  # P222
+    translations = [list(translation) for translation in operations.translations]
+    translations[index][0] = value
+    with pytest.raises(ValueError, match="Space group type identification failed"):
+        SpaceGroup(operations.rotations, translations)
+
+
 @pytest.mark.parametrize(
     "number",
     [

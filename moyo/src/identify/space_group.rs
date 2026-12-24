@@ -262,6 +262,9 @@ pub fn match_origin_shift(
         UnimodularTransformation::from_linear(*trans_mat).transform_operations(prim_operations);
     let mut hm_translations = HashMap::new();
     for operation in new_prim_operations.iter() {
+        if !operation.translation.iter().all(|e| e.is_finite()) {
+            return None;
+        }
         hm_translations.insert(operation.rotation, operation.translation);
     }
 
@@ -325,7 +328,8 @@ pub fn solve_mod1(
     // Check solution
     let mut residual = a.map(|e| e as f64) * x - b;
     residual -= residual.map(|e| e.round()); // in [-0.5, 0.5]
-    if residual.iter().any(|e| e.abs() > epsilon) {
+    // Written so that a NaN residual or epsilon fails the check
+    if !residual.iter().all(|e| e.abs() <= epsilon) {
         return None;
     }
 
