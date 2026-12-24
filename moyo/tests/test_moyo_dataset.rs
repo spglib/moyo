@@ -10,10 +10,10 @@ use test_log::test;
 
 use moyo::MoyoDataset;
 use moyo::base::{
-    AngleTolerance, Cell, Lattice, Operation, Permutation, Rotation, Translation,
+    AngleTolerance, Cell, Lattice, MoyoError, Operation, Permutation, Rotation, Translation,
     UnimodularTransformation,
 };
-use moyo::data::{HallSymbol, Setting, hall_symbol_entry, operations_from_number};
+use moyo::data::{HallNumber, HallSymbol, Setting, hall_symbol_entry, operations_from_number};
 
 fn assert_dataset_with_default(cell: &Cell, symprec: f64) -> MoyoDataset {
     assert_dataset(cell, symprec, AngleTolerance::default(), Setting::default())
@@ -1508,4 +1508,39 @@ fn test_hall_number_setting_with_every_hall_number() {
             operations.len() * lattice_points.len()
         );
     }
+}
+
+/// A Hall number outside the database is reported as unknown, while a Hall number of
+/// another space group stays an identification failure
+#[rstest::rstest]
+#[case::zero(0, MoyoError::UnknownHallNumberError)]
+#[case::above_database(531, MoyoError::UnknownHallNumberError)]
+#[case::negative(-1, MoyoError::UnknownHallNumberError)]
+#[case::i32_min(i32::MIN, MoyoError::UnknownHallNumberError)]
+#[case::i32_max(i32::MAX, MoyoError::UnknownHallNumberError)]
+#[case::another_space_group(1, MoyoError::SpaceGroupTypeIdentificationError)]
+#[test_log::test]
+fn test_hall_number_setting_with_rejected_hall_number(
+    #[case] hall_number: HallNumber,
+    #[case] expected: MoyoError,
+) {
+    // fcc, Fm-3m (No. 225)
+    let lattice = Lattice::new(Matrix3::identity());
+    let positions = vec![
+        vector![0.0, 0.0, 0.0],
+        vector![0.0, 0.5, 0.5],
+        vector![0.5, 0.0, 0.5],
+        vector![0.5, 0.5, 0.0],
+    ];
+    let numbers = vec![0, 0, 0, 0];
+    let cell = Cell::new(lattice, positions, numbers);
+
+    let result = MoyoDataset::new(
+        &cell,
+        1e-4,
+        AngleTolerance::default(),
+        Setting::HallNumber(hall_number),
+        true,
+    );
+    assert_eq!(result.unwrap_err(), expected);
 }
