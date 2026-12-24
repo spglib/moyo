@@ -136,25 +136,37 @@ impl Normalizer {
         let epsilon = symprec / reduced_lattice.volume().powf(1.0 / 3.0);
 
         // Each generator has to be one of the operations up to a lattice translation. The
-        // search below takes that operation, so the result does not depend on how the
-        // translation of the generator was rounded.
-        let is_congruent = |lhs: &Translation, rhs: &Translation| {
-            lhs.iter().zip(rhs.iter()).all(|(a, b)| {
-                // Reduce modulo 1 first: a difference of large values loses its fraction
-                let diff = (a - a.round()) - (b - b.round());
-                (diff - diff.round()).abs() <= epsilon
-            })
+        // translations are compared after bringing them into [0, 1) in the input basis,
+        // because a large one loses its fraction in the basis change.
+        let to_reduced_modulo_1 = |operations: &Operations| {
+            let wrapped: Operations = operations
+                .iter()
+                .map(|operation| {
+                    let translation = operation.translation.map(|e| e.rem_euclid(1.0));
+                    Operation::new(operation.rotation, translation)
+                })
+                .collect();
+            to_reduced.transform_operations(&wrapped)
         };
+        let wrapped_operations = to_reduced_modulo_1(prim_operations);
+        let wrapped_generators = to_reduced_modulo_1(prim_generators);
+        // The search below takes each generator moved onto its operation, so the result
+        // does not depend on a difference within the tolerance.
         let reduced_generators = reduced_generators
             .iter()
-            .map(|generator| {
-                reduced_operations
+            .zip(&wrapped_generators)
+            .map(|(generator, wrapped_generator)| {
+                wrapped_operations
                     .iter()
-                    .find(|operation| {
-                        operation.rotation == generator.rotation
-                            && is_congruent(&operation.translation, &generator.translation)
+                    .filter(|operation| operation.rotation == generator.rotation)
+                    .map(|operation| {
+                        (operation.translation - wrapped_generator.translation)
+                            .map(|e| e - e.round())
                     })
-                    .cloned()
+                    .find(|difference| difference.iter().all(|e| e.abs() <= epsilon))
+                    .map(|difference| {
+                        Operation::new(generator.rotation, generator.translation + difference)
+                    })
             })
             .collect::<Option<Operations>>()
             .ok_or(MoyoError::InvalidPrimitiveOperationsError)?;
@@ -745,6 +757,15 @@ mod tests {
                     Translation::new(2.0_f64.powi(53), 0.0, 0.0),
                 )],
             ),
+            // The basis change of the sheared lattice adds a multiple of the second
+            // component to the first, which rounds the fraction away
+            (
+                vec![Operation::identity(), twofold.clone()],
+                vec![Operation::new(
+                    rotation,
+                    Translation::new(0.25, 2.0_f64.powi(53), 0.0),
+                )],
+            ),
         ];
         for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
             let translation = Translation::new(value, 0.0, 0.0);
@@ -834,6 +855,36 @@ mod tests {
         assert_eq!(
             coset_representatives(Translation::new(0.0, 0.0, 1.0 / 65536.0)),
             coset_representatives(Translation::zeros())
+        );
+    }
+
+    #[test]
+    fn test_normalizer_operation_with_large_translation() {
+        // A lattice translation of an operation does not change the group, however large
+        let inversion = -Rotation::identity();
+        let coset_representatives = |translation: Translation| {
+            Normalizer::from_lattice(
+                &cubic_lattice(1.0),
+                &vec![
+                    Operation::identity(),
+                    Operation::new(inversion, translation),
+                ],
+                &vec![Operation::new(inversion, Translation::zeros())],
+                TEST_SYMPREC,
+                TEST_ANGLE,
+                false,
+            )
+            .unwrap()
+            .coset_representatives
+            .iter()
+            .map(|cr| (*cr.linear(), *cr.origin_shift()))
+            .collect::<Vec<_>>()
+        };
+        let expect = coset_representatives(Translation::zeros());
+        assert_eq!(expect.len(), 48);
+        assert_eq!(
+            coset_representatives(Translation::new(f64::MAX, 0.0, 0.0)),
+            expect
         );
     }
 
