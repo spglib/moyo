@@ -4,8 +4,10 @@ import pytest
 
 from moyopy import (
     LayerGroup,
+    LayerSetting,
     MagneticSpaceGroup,
     PointGroup,
+    Setting,
     SpaceGroup,
     UnimodularTransformation,
     integral_normalizer,
@@ -13,6 +15,8 @@ from moyopy import (
     operations_from_layer_number,
     operations_from_number,
 )
+
+IDENTITY_BASIS = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
 
 
 @pytest.mark.parametrize(
@@ -41,6 +45,22 @@ def test_identify_space_group(number: int):
         prim_rotations=operations.rotations, prim_translations=operations.translations
     )
     assert space_group.number == number
+
+
+@pytest.mark.parametrize("hall_number", [0, 531, -1, -(2**31), 2**31 - 1])
+@pytest.mark.parametrize("basis", [None, IDENTITY_BASIS], ids=["no_basis", "basis"])
+def test_identify_space_group_unknown_hall_number(
+    hall_number: int, basis: list[list[float]] | None
+):
+    # Pmmm; the explicit basis exercises the from_lattice path.
+    operations = operations_from_number(47, primitive=True)
+    with pytest.raises(ValueError, match="Unknown hall_number"):
+        SpaceGroup(
+            prim_rotations=operations.rotations,
+            prim_translations=operations.translations,
+            basis=basis,
+            setting=Setting.hall_number(hall_number),
+        )
 
 
 @pytest.mark.parametrize(
@@ -82,6 +102,22 @@ def test_identify_layer_group_with_basis(number: int):
         basis=identity_basis,
     )
     assert layer_group.number == number
+
+
+@pytest.mark.parametrize("hall_number", [0, 117, -1, -(2**31), 2**31 - 1])
+@pytest.mark.parametrize("basis", [None, IDENTITY_BASIS], ids=["no_basis", "basis"])
+def test_identify_layer_group_unknown_hall_number(
+    hall_number: int, basis: list[list[float]] | None
+):
+    # p 2 1 1; the explicit basis exercises the from_lattice path.
+    operations = operations_from_layer_number(8, primitive=True)
+    with pytest.raises(ValueError, match="Unknown hall_number"):
+        LayerGroup(
+            prim_rotations=operations.rotations,
+            prim_translations=operations.translations,
+            basis=basis,
+            setting=LayerSetting.hall_number(hall_number),
+        )
 
 
 @pytest.mark.parametrize(

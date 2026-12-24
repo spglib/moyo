@@ -68,7 +68,8 @@ impl LayerGroup {
         // normalizer conjugators that complete the SG-level match, and
         // post-fix the aperiodic-c branch ambiguity.
         for hall_number in setting.hall_numbers() {
-            let entry = layer_hall_symbol_entry(hall_number).unwrap();
+            let entry =
+                layer_hall_symbol_entry(hall_number).ok_or(MoyoError::UnknownHallNumberError)?;
             if entry.arithmetic_number != layer_point_group.arithmetic_number {
                 continue;
             }
@@ -137,6 +138,7 @@ mod tests {
     use std::collections::HashMap;
 
     use nalgebra::{Matrix3, matrix, vector};
+    use rstest::rstest;
 
     use super::*;
     use crate::base::{AngleTolerance, Lattice};
@@ -359,5 +361,45 @@ mod tests {
         let via_new = LayerGroup::new(&canonical_ops, LayerSetting::Standard, 1e-8).unwrap();
         assert_eq!(via_lattice.number, via_new.number);
         assert_eq!(via_lattice.hall_number, via_new.hall_number);
+    }
+
+    /// `LayerSetting::HallNumber` with a Hall number outside the database
+    /// is reported as an unknown Hall number by both `new` and
+    /// `from_lattice`, while a Hall number of another layer group stays an
+    /// identification failure.
+    #[rstest]
+    #[case(0, MoyoError::UnknownHallNumberError)]
+    #[case(117, MoyoError::UnknownHallNumberError)]
+    #[case(-1, MoyoError::UnknownHallNumberError)]
+    #[case(i32::MIN, MoyoError::UnknownHallNumberError)]
+    #[case(i32::MAX, MoyoError::UnknownHallNumberError)]
+    // LG 1 (p 1) and LG 9 (p 2_1 1 1)
+    #[case(1, MoyoError::LayerGroupTypeIdentificationError)]
+    #[case(14, MoyoError::LayerGroupTypeIdentificationError)]
+    fn test_rejected_hall_number(
+        #[case] hall_number: LayerHallNumber,
+        #[case] expected: MoyoError,
+    ) {
+        // LG 8 (p 2 1 1), default Hall number 12.
+        let lh = LayerHallSymbol::from_hall_number(12).unwrap();
+        let prim_operations = lh.primitive_traverse();
+        let setting = LayerSetting::HallNumber(hall_number);
+
+        assert_eq!(
+            LayerGroup::new(&prim_operations, setting, 1e-8).unwrap_err(),
+            expected
+        );
+        let lattice = LayerLattice::new(
+            Lattice {
+                basis: Matrix3::<f64>::identity(),
+            },
+            1e-4,
+            AngleTolerance::Default,
+        )
+        .unwrap();
+        assert_eq!(
+            LayerGroup::from_lattice(&lattice, &prim_operations, setting, 1e-8).unwrap_err(),
+            expected
+        );
     }
 }

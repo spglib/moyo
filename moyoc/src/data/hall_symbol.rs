@@ -32,8 +32,6 @@ pub struct MoyoHallSymbolEntry {
 /// Returns NULL if `hall_number` is out of range.
 #[unsafe(no_mangle)]
 pub extern "C" fn moyo_hall_symbol_entry_new(hall_number: i32) -> *mut MoyoHallSymbolEntry {
-    // Reject lower-bound invalid numbers here: moyo indexes the database with
-    // `hall_number - 1`, which overflows for extreme negative values.
     if hall_number < 1 {
         return std::ptr::null_mut();
     }

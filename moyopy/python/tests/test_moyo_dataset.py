@@ -11,6 +11,7 @@ from moyopy import (
     MoyoCollinearMagneticDataset,
     MoyoDataset,
     NormalizerWyckoffPositions,
+    Setting,
     UnimodularTransformation,
     WyckoffPosition,
 )
@@ -25,6 +26,23 @@ def test_moyo_dataset(wurtzite: Cell):
     assert dataset.number == 186
     assert dataset.hall_number == 480
     assert dataset.pearson_symbol == "hP4"
+
+
+@pytest.mark.parametrize(
+    ("hall_number", "message"),
+    [
+        pytest.param(0, "Unknown hall_number", id="zero"),
+        pytest.param(531, "Unknown hall_number", id="above_database"),
+        pytest.param(-1, "Unknown hall_number", id="negative"),
+        pytest.param(-(2**31), "Unknown hall_number", id="i32_min"),
+        pytest.param(2**31 - 1, "Unknown hall_number", id="i32_max"),
+        # P1 is in the database, but wurtzite is not P1.
+        pytest.param(1, "Space group type identification failed", id="another_space_group"),
+    ],
+)
+def test_moyo_dataset_rejected_hall_number(wurtzite: Cell, hall_number: int, message: str):
+    with pytest.raises(ValueError, match=message):
+        MoyoDataset(wurtzite, setting=Setting.hall_number(hall_number))
 
 
 @pytest.mark.parametrize("n", [1, 3], ids=["conventional", "3x1x1"])

@@ -108,3 +108,22 @@ def test_moyo_layer_dataset_rejects_tilted_c():
     cell = Cell(basis, [[0.0, 0.0, 0.0]], [1])
     with pytest.raises(ValueError):
         MoyoLayerDataset(cell)
+
+
+@pytest.mark.parametrize(
+    ("hall_number", "message"),
+    [
+        pytest.param(0, "Unknown hall_number", id="zero"),
+        pytest.param(117, "Unknown hall_number", id="above_database"),
+        pytest.param(-1, "Unknown hall_number", id="negative"),
+        pytest.param(-(2**31), "Unknown hall_number", id="i32_min"),
+        pytest.param(2**31 - 1, "Unknown hall_number", id="i32_max"),
+        # LG 1 (p1) is in the database, but the cell is LG 2 (p-1).
+        pytest.param(1, "Layer group type identification failed", id="another_layer_group"),
+    ],
+)
+def test_moyo_layer_dataset_rejected_hall_number(
+    p1_layer_cell: Cell, hall_number: int, message: str
+):
+    with pytest.raises(ValueError, match=message):
+        MoyoLayerDataset(p1_layer_cell, setting=LayerSetting.hall_number(hall_number))

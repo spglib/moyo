@@ -42,7 +42,7 @@ impl SpaceGroup {
         );
 
         for hall_number in setting.hall_numbers() {
-            let entry = hall_symbol_entry(hall_number).unwrap();
+            let entry = hall_symbol_entry(hall_number).ok_or(MoyoError::UnknownHallNumberError)?;
             if entry.arithmetic_number != point_group.arithmetic_number {
                 continue;
             }
@@ -333,12 +333,12 @@ pub fn solve_mod1(
 
 #[cfg(test)]
 mod tests {
-    use nalgebra::{Dyn, OMatrix, OVector, RowVector3, U3, matrix, vector};
+    use nalgebra::{Dyn, Matrix3, OMatrix, OVector, RowVector3, U3, matrix, vector};
     use rstest::rstest;
     use std::collections::HashMap;
 
-    use crate::base::{EPS, UnimodularTransformation};
-    use crate::data::{HallSymbol, Setting, hall_symbol_entry};
+    use crate::base::{EPS, Lattice, MoyoError, UnimodularTransformation};
+    use crate::data::{HallNumber, HallSymbol, Setting, hall_symbol_entry};
 
     use super::{SpaceGroup, correction_transformation_matrices, solve_mod1};
 
@@ -415,6 +415,37 @@ mod tests {
                 assert_relative_eq!(diff, vector![0.0, 0.0, 0.0])
             }
         }
+    }
+
+    #[rstest]
+    // Hall numbers outside the database
+    #[case(0, MoyoError::UnknownHallNumberError)]
+    #[case(531, MoyoError::UnknownHallNumberError)]
+    #[case(-1, MoyoError::UnknownHallNumberError)]
+    #[case(i32::MIN, MoyoError::UnknownHallNumberError)]
+    #[case(i32::MAX, MoyoError::UnknownHallNumberError)]
+    // Hall numbers of other space groups: P 1 and P 1 2_1 1
+    #[case(1, MoyoError::SpaceGroupTypeIdentificationError)]
+    #[case(6, MoyoError::SpaceGroupTypeIdentificationError)]
+    fn test_identify_space_group_with_rejected_hall_number(
+        #[case] hall_number: HallNumber,
+        #[case] expected: MoyoError,
+    ) {
+        // P 1 2 1
+        let prim_operations = HallSymbol::from_hall_number(3)
+            .unwrap()
+            .primitive_traverse();
+        let setting = Setting::HallNumber(hall_number);
+
+        assert_eq!(
+            SpaceGroup::new(&prim_operations, setting, 1e-8).unwrap_err(),
+            expected
+        );
+        let lattice = Lattice::new(Matrix3::identity());
+        assert_eq!(
+            SpaceGroup::from_lattice(&lattice, &prim_operations, setting, 1e-8).unwrap_err(),
+            expected
+        );
     }
 
     #[rstest]

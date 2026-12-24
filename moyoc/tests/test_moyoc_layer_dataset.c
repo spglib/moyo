@@ -69,6 +69,12 @@ void test_p4_per_mmm(void) {
     assert(dataset->mapping_std_prim[0] == 0);
 
     moyo_layer_dataset_free(dataset);
+
+    // A Hall number outside the database returns NULL
+    assert(moyo_layer_dataset_new(basis, positions, numbers, num_atoms, symprec,
+                                  angle_tolerance,
+                                  MOYO_LAYER_SETTING_HALL_NUMBER, 117,
+                                  rotate_basis) == NULL);
 }
 
 // LG 2 (p-1): triclinic-oblique with two atoms at inversion-related positions

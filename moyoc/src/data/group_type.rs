@@ -39,8 +39,6 @@ pub struct MoyoSpaceGroupType {
 /// Returns NULL if `number` is out of range.
 #[unsafe(no_mangle)]
 pub extern "C" fn moyo_space_group_type_new(number: i32) -> *mut MoyoSpaceGroupType {
-    // Reject lower-bound invalid numbers here: moyo indexes the database with
-    // `number - 1`, which overflows for extreme negative values.
     if number < 1 {
         return std::ptr::null_mut();
     }

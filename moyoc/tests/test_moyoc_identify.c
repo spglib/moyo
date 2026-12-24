@@ -60,6 +60,9 @@ void test_space_group(void) {
     assert(moyo_space_group_new(operations->rotations, operations->translations,
                                 operations->num_operations, NULL,
                                 MOYO_SETTING_HALL_NUMBER, 0, -1.0) == NULL);
+    assert(moyo_space_group_new(operations->rotations, operations->translations,
+                                operations->num_operations, NULL,
+                                MOYO_SETTING_HALL_NUMBER, 531, -1.0) == NULL);
 
     moyo_operations_free(operations);
 }
@@ -89,6 +92,11 @@ void test_layer_group(void) {
     assert(layer_group_with_basis != NULL);
     assert(layer_group_with_basis->number == 65);
     moyo_layer_group_free(layer_group_with_basis);
+
+    // Invalid arguments return NULL
+    assert(moyo_layer_group_new(operations->rotations, operations->translations,
+                                operations->num_operations, NULL,
+                                MOYO_LAYER_SETTING_HALL_NUMBER, 117, -1.0) == NULL);
 
     moyo_operations_free(operations);
 }

@@ -5,8 +5,8 @@ use nalgebra::{Vector3, matrix};
 use test_log::test;
 
 use moyo::MoyoLayerDataset;
-use moyo::base::{AngleTolerance, Cell, Lattice};
-use moyo::data::LayerSetting;
+use moyo::base::{AngleTolerance, Cell, Lattice, MoyoError};
+use moyo::data::{LayerHallNumber, LayerSetting};
 
 const SYMPREC: f64 = 1e-4;
 
@@ -378,4 +378,39 @@ fn test_layer_dataset_rejects_tilted_c() {
     );
     let result = MoyoLayerDataset::with_default(&cell, SYMPREC);
     assert!(result.is_err());
+}
+
+/// A layer Hall number outside the database is reported as unknown, while a
+/// Hall number of another layer group stays an identification failure.
+#[rstest::rstest]
+#[case::zero(0, MoyoError::UnknownHallNumberError)]
+#[case::above_database(117, MoyoError::UnknownHallNumberError)]
+#[case::negative(-1, MoyoError::UnknownHallNumberError)]
+#[case::i32_min(i32::MIN, MoyoError::UnknownHallNumberError)]
+#[case::i32_max(i32::MAX, MoyoError::UnknownHallNumberError)]
+#[case::another_layer_group(1, MoyoError::LayerGroupTypeIdentificationError)]
+#[test_log::test]
+fn test_layer_dataset_with_rejected_hall_number(
+    #[case] hall_number: LayerHallNumber,
+    #[case] expected: MoyoError,
+) {
+    // LG 61 (p4/mmm), as in `test_layer_dataset_p4_per_mmm`.
+    let cell = Cell::new(
+        Lattice::new(matrix![
+            1.0, 0.0, 0.0;
+            0.0, 1.0, 0.0;
+            0.0, 0.0, 5.0;
+        ]),
+        vec![Vector3::new(0.0, 0.0, 0.1)],
+        vec![1],
+    );
+
+    let result = MoyoLayerDataset::new(
+        &cell,
+        SYMPREC,
+        AngleTolerance::default(),
+        LayerSetting::HallNumber(hall_number),
+        true,
+    );
+    assert_eq!(result.unwrap_err(), expected);
 }
