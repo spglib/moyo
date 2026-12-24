@@ -11,12 +11,17 @@ use super::elementary::swapping_column_matrix;
 const EPS: f64 = 1e-8;
 
 /// Return a right-handed Minkowski-reduced column-wise basis and its unimodular
-/// transformation. An already reduced, right-handed basis returns unchanged.
+/// transformation. An already reduced, right-handed basis returns unchanged. If the
+/// transformation or its inverse does not fit in i32, the basis is left unreduced.
 pub fn minkowski_reduce(basis: &Matrix3<f64>) -> (Matrix3<f64>, Matrix3<i32>) {
     let mut reduced_basis = *basis;
     let mut trans_mat = Matrix3::<i32>::identity();
-    if !is_minkowski_reduced(basis) {
-        minkowski_reduce_greedy(U3, &mut reduced_basis, &mut trans_mat, 3);
+    if !is_minkowski_reduced(basis)
+        && (minkowski_reduce_greedy(U3, &mut reduced_basis, &mut trans_mat, 3).is_none()
+            || !inverse_fits_i32(&trans_mat))
+    {
+        reduced_basis = *basis;
+        trans_mat = Matrix3::identity();
     }
 
     // Normalize handedness without changing the reduced metric.
@@ -28,8 +33,40 @@ pub fn minkowski_reduce(basis: &Matrix3<f64>) -> (Matrix3<f64>, Matrix3<i32>) {
     (reduced_basis, trans_mat)
 }
 
+/// Round to an integer that still fits in i32 after a unit step
+fn checked_round(x: f64) -> Option<i32> {
+    (x.abs() < (i32::MAX - 1) as f64).then(|| x.round() as i32)
+}
+
+/// Matrix product, or None if an entry does not fit in i32
+fn checked_mul<N: Dim>(
+    lhs: &OMatrix<i32, N, N>,
+    rhs: &OMatrix<i32, N, N>,
+) -> Option<OMatrix<i32, N, N>>
+where
+    DefaultAllocator: Allocator<N, N>,
+{
+    let product = lhs.map(i128::from) * rhs.map(i128::from);
+    product
+        .iter()
+        .all(|&e| i32::try_from(e).is_ok())
+        .then(|| product.map(|e| e as i32))
+}
+
+/// Whether the inverse of a unimodular matrix, i.e. its cofactors, fits in i32
+fn inverse_fits_i32(trans_mat: &Matrix3<i32>) -> bool {
+    let wide = trans_mat.map(i128::from);
+    (0..3).all(|i| {
+        wide.column(i)
+            .cross(&wide.column((i + 1) % 3))
+            .iter()
+            .all(|e| e.abs() <= i128::from(i32::MAX))
+    })
+}
+
 /// Implement Fig.3 in [1]
-/// basis * trans_mat is always preserved
+/// basis * trans_mat is always preserved. Return None if trans_mat does not fit in i32
+/// or the basis is numerically singular.
 ///
 /// [1] https://royalsocietypublishing.org/doi/abs/10.1098/rspa.1992.0004
 fn minkowski_reduce_greedy<N: Dim + DimName>(
@@ -37,12 +74,13 @@ fn minkowski_reduce_greedy<N: Dim + DimName>(
     basis: &mut OMatrix<f64, N, N>,
     trans_mat: &mut OMatrix<i32, N, N>,
     rank: usize,
-) where
+) -> Option<()>
+where
     DefaultAllocator: Allocator<N, N> + Allocator<N, N> + Allocator<N>,
 {
     // Line 1: exit condition
     if rank == 1 {
-        return;
+        return Some(());
     }
 
     let mut cc = CycleChecker::new();
@@ -59,7 +97,7 @@ fn minkowski_reduce_greedy<N: Dim + DimName>(
         }
 
         // Line 4: Recursive call
-        minkowski_reduce_greedy(dim, basis, trans_mat, rank - 1);
+        minkowski_reduce_greedy(dim, basis, trans_mat, rank - 1)?;
 
         // Line 5: Solve the closest vector problem (CVP) for basis.column(d - 1)
         // linear projection (Gram-Schmidt)
@@ -69,8 +107,13 @@ fn minkowski_reduce_greedy<N: Dim + DimName>(
         let u = DVector::from_fn(rank - 1, |i, _| {
             basis.column(i).dot(&basis.column(rank - 1)) / basis.column(i).norm_squared()
         });
-        let gs_coeffs = h.try_inverse().unwrap() * u;
-        let gs_coeffs_rint = DVector::from_fn(rank - 1, |i, _| gs_coeffs[(i, 0)].round() as i32);
+        let gs_coeffs = h.try_inverse()? * u;
+        let gs_coeffs_rint = DVector::from_vec(
+            gs_coeffs
+                .iter()
+                .map(|&e| checked_round(e))
+                .collect::<Option<Vec<_>>>()?,
+        );
 
         // Since basis[0..(rank-1)] are already Minkowski reduced, we only need to check Voronoi relevant vectors from y_int
         let mut cvp_min = f64::INFINITY;
@@ -99,7 +142,7 @@ fn minkowski_reduce_greedy<N: Dim + DimName>(
         for i in 0..(rank - 1) {
             add_mat[(i, rank - 1)] = -coeffs_argmin[i];
         }
-        *trans_mat *= add_mat;
+        *trans_mat = checked_mul(trans_mat, &add_mat)?;
 
         // Line 7: loop until length ordering is changed
         if basis.column(rank - 1).norm() + EPS > basis.column(rank - 2).norm() {
@@ -111,6 +154,7 @@ fn minkowski_reduce_greedy<N: Dim + DimName>(
             break;
         }
     }
+    Some(())
 }
 
 /// basis is column-wise
@@ -161,11 +205,12 @@ const MINKOWSKI_2D_MAX_ITERATIONS: usize = 1024;
 /// Returns the reduced basis and the unimodular transformation `T` such that
 /// `basis * T == reduced` (exact under integer linear combinations of input columns).
 /// Parity is preserved (det(T) > 0). If the input is already reduced, returns
-/// `(basis, identity)`.
+/// `(basis, identity)`, and likewise if `T` does not fit in i32.
 #[allow(dead_code)]
 pub fn minkowski_reduce_2d(basis: &Matrix2<f64>) -> (Matrix2<f64>, Matrix2<i32>) {
+    let unreduced = (*basis, Matrix2::<i32>::identity());
     if is_minkowski_reduced_2d(basis) {
-        return (*basis, Matrix2::<i32>::identity());
+        return unreduced;
     }
 
     let mut b = *basis;
@@ -181,14 +226,19 @@ pub fn minkowski_reduce_2d(basis: &Matrix2<f64>) -> (Matrix2<f64>, Matrix2<i32>)
         if denom < EPS {
             break;
         }
-        let m = (b.column(0).dot(&b.column(1)) / denom).round() as i32;
+        let Some(m) = checked_round(b.column(0).dot(&b.column(1)) / denom) else {
+            return unreduced;
+        };
         if m == 0 {
             break;
         }
 
         let new_b2 = b.column(1) - (m as f64) * b.column(0);
         b.set_column(1, &new_b2);
-        t = t * Matrix2::new(1, -m, 0, 1);
+        let Some(product) = checked_mul(&t, &Matrix2::new(1, -m, 0, 1)) else {
+            return unreduced;
+        };
+        t = product;
     }
 
     // Preserve parity: det(T) > 0. In 2D, negating both columns leaves det unchanged,
@@ -228,7 +278,7 @@ pub fn is_minkowski_reduced_2d(basis: &Matrix2<f64>) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use nalgebra::{Matrix2, Matrix3, Vector2, Vector3};
+    use nalgebra::{Matrix2, Matrix3, Vector2, Vector3, matrix};
     use rand::SeedableRng;
     use rand::prelude::*;
     use rand::rngs::StdRng;
@@ -330,6 +380,29 @@ mod tests {
                 epsilon = 1e-4
             );
         }
+    }
+
+    #[test]
+    fn test_minkowski_overflow_leaves_basis_unreduced() {
+        for basis in [
+            // The transformation has an entry of about 7e9
+            matrix![1.0, 1e5, -3e5; 0.0, 1.0, 7e4; 0.0, 0.0, 1.0],
+            // The transformation fits in i32, but its inverse has an entry of 1e10
+            matrix![1.0, 1e5, 1e10; 0.0, 1.0, 1e5; 0.0, 0.0, 1.0],
+            // The Gram matrix of the first two vectors is numerically singular
+            matrix![
+                2f64.powi(-26), 2f64.powi(-27), 1.0;
+                0.0, 2f64.powi(-80), 0.0;
+                0.0, 0.0, 2f64.powi(-1022);
+            ],
+        ] {
+            assert_eq!(minkowski_reduce(&basis), (basis, Matrix3::identity()));
+            assert!(!is_minkowski_reduced(&basis));
+        }
+
+        let basis = Matrix2::new(1.0, 1e10, 0.0, 1.0);
+        assert_eq!(minkowski_reduce_2d(&basis), (basis, Matrix2::identity()));
+        assert!(!is_minkowski_reduced_2d(&basis));
     }
 
     #[test]
