@@ -314,7 +314,9 @@ pub(crate) fn transformation_matrix_from_translations(
         Vector3::new(0, 0, size),
     ];
     for translation in translations.iter() {
-        columns.push((translation * (size as f64)).map(|e| e.round() as i32));
+        // Wrap first: a large lattice translation would saturate the cast to i32
+        let wrapped = translation - translation.map(|e| e.round());
+        columns.push((wrapped * (size as f64)).map(|e| e.round() as i32));
     }
     let hnf = HNF::new(&OMatrix::<i32, U3, Dyn>::from_columns(&columns));
     let trans_mat_inv =
@@ -479,7 +481,15 @@ mod tests {
     fn test_transformation_matrix_from_translations() {
         // bcc
         let translations = vec![Vector3::new(0.0, 0.0, 0.0), Vector3::new(0.5, 0.5, 0.5)];
-        transformation_matrix_from_translations(&translations).unwrap();
+        let expected = transformation_matrix_from_translations(&translations).unwrap();
+
+        // A lattice translation beyond the range of i32 does not change the result
+        let shift = Vector3::new(0.0, -1e10, 1e10);
+        let shifted = vec![translations[0], translations[1] + shift];
+        assert_eq!(
+            transformation_matrix_from_translations(&shifted),
+            Some(expected)
+        );
     }
 
     #[test]
