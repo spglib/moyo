@@ -323,13 +323,15 @@ def test_integral_normalizer_p1(prim_generators: list[int] | None):
     assert all(_determinant(transformation.linear) == 1 for transformation in normalizer)
 
 
+@pytest.mark.parametrize("derive_generators", [False, True], ids=["identity", "derived"])
 @pytest.mark.parametrize("rotation", NON_CRYSTALLOGRAPHIC_ROTATIONS)
-def test_integral_normalizer_non_crystallographic_rotation(rotation: list[list[int]]):
+def test_integral_normalizer_non_crystallographic_rotation(
+    rotation: list[list[int]], derive_generators: bool
+):
     rotations = [IDENTITY, rotation]
     translations = [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]
-    normalizer = integral_normalizer(
-        rotations, translations, prim_generators=[rotations.index(IDENTITY)]
-    )
+    prim_generators = None if derive_generators else [rotations.index(IDENTITY)]
+    normalizer = integral_normalizer(rotations, translations, prim_generators=prim_generators)
     assert normalizer == []
 
 

@@ -45,7 +45,10 @@ fn generated_closure(generators: &[Operation], prim_operations: &[Operation]) ->
         cursor += 1;
 
         for rhs in generators {
-            let new_operation = lhs.clone() * rhs.clone();
+            // A product whose rotation does not fit in `i32` is none of `prim_operations`
+            let Some(new_operation) = checked_product(&lhs, rhs) else {
+                continue;
+            };
             if prim_operations
                 .iter()
                 .any(|operation| has_same_rotation(operation, &new_operation))
@@ -56,6 +59,19 @@ fn generated_closure(generators: &[Operation], prim_operations: &[Operation]) ->
     }
 
     closure
+}
+
+/// `lhs * rhs`, or `None` if the rotation part does not fit in `i32`.
+/// The inputs come from the caller as they are, so their product may overflow.
+fn checked_product(lhs: &Operation, rhs: &Operation) -> Option<Operation> {
+    let rotation = lhs.rotation.map(i128::from) * rhs.rotation.map(i128::from);
+    if rotation.iter().any(|&e| i32::try_from(e).is_err()) {
+        return None;
+    }
+    Some(Operation::new(
+        rotation.map(|e| e as i32),
+        lhs.rotation.map(|e| e as f64) * rhs.translation + lhs.translation,
+    ))
 }
 
 fn derive_small_generators(prim_operations: &[Operation]) -> PyResult<Vec<Operation>> {
