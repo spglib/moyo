@@ -100,6 +100,66 @@ def test_identify_magnetic_space_group(uni_number: int):
     assert magnetic_space_group.uni_number == uni_number
 
 
+IDENTITY = [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
+# Not reduced, so identification changes the basis of the operations first
+SKEWED_BASIS = [[1.0, 0.0, 0.0], [4.0, 1.0, 0.0], [0.0, 0.0, 1.5]]
+INT32_MAX = 2**31 - 1
+INT32_MIN = -(2**31)
+# Trace and determinant belong to no crystallographic rotation
+NON_CRYSTALLOGRAPHIC_ROTATIONS = [
+    pytest.param([[0, 0, 0], [0, 0, 0], [0, 0, 0]], id="singular"),
+    pytest.param([[2, 0, 0], [0, 1, 0], [0, 0, 1]], id="determinant-2"),
+    pytest.param([[3, 1, 0], [2, 1, 0], [0, 0, 1]], id="trace-5"),
+    pytest.param(
+        [[INT32_MAX, 0, 0], [0, INT32_MAX, 0], [0, 0, INT32_MAX]], id="diagonal-int32-max"
+    ),
+    pytest.param([[INT32_MAX] * 3] * 3, id="int32-max"),
+    pytest.param([[INT32_MIN] * 3] * 3, id="int32-min"),
+]
+
+
+@pytest.mark.parametrize("basis", [None, SKEWED_BASIS], ids=["no_basis", "skewed_basis"])
+@pytest.mark.parametrize("rotation", NON_CRYSTALLOGRAPHIC_ROTATIONS)
+def test_identify_point_group_non_crystallographic_rotation(
+    rotation: list[list[int]], basis: list[list[float]] | None
+):
+    with pytest.raises(ValueError, match="Geometric crystal class identification failed"):
+        PointGroup([IDENTITY, rotation], basis=basis)
+
+
+@pytest.mark.parametrize("basis", [None, SKEWED_BASIS], ids=["no_basis", "skewed_basis"])
+@pytest.mark.parametrize("rotation", NON_CRYSTALLOGRAPHIC_ROTATIONS)
+def test_identify_space_group_non_crystallographic_rotation(
+    rotation: list[list[int]], basis: list[list[float]] | None
+):
+    with pytest.raises(ValueError, match="Geometric crystal class identification failed"):
+        SpaceGroup([IDENTITY, rotation], [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]], basis=basis)
+
+
+@pytest.mark.parametrize("basis", [None, SKEWED_BASIS], ids=["no_basis", "skewed_basis"])
+@pytest.mark.parametrize("rotation", NON_CRYSTALLOGRAPHIC_ROTATIONS)
+def test_identify_layer_group_non_crystallographic_rotation(
+    rotation: list[list[int]], basis: list[list[float]] | None
+):
+    with pytest.raises(ValueError, match="Geometric crystal class identification failed"):
+        LayerGroup([IDENTITY, rotation], [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]], basis=basis)
+
+
+@pytest.mark.parametrize("basis", [None, SKEWED_BASIS], ids=["no_basis", "skewed_basis"])
+@pytest.mark.parametrize("time_reversal", [False, True])
+@pytest.mark.parametrize("rotation", NON_CRYSTALLOGRAPHIC_ROTATIONS)
+def test_identify_magnetic_space_group_non_crystallographic_rotation(
+    rotation: list[list[int]], time_reversal: bool, basis: list[list[float]] | None
+):
+    with pytest.raises(ValueError, match="Geometric crystal class identification failed"):
+        MagneticSpaceGroup(
+            [IDENTITY, rotation],
+            [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]],
+            [False, time_reversal],
+            basis=basis,
+        )
+
+
 @pytest.mark.parametrize(
     "number,expected",
     [
@@ -136,6 +196,16 @@ def test_integral_normalizer_defaults_to_small_generators():
     assert all(len(transformation.linear) == 3 for transformation in actual)
     assert all(len(row) == 3 for transformation in actual for row in transformation.linear)
     assert all(len(transformation.origin_shift) == 3 for transformation in actual)
+
+
+@pytest.mark.parametrize("rotation", NON_CRYSTALLOGRAPHIC_ROTATIONS)
+def test_integral_normalizer_non_crystallographic_rotation(rotation: list[list[int]]):
+    rotations = [IDENTITY, rotation]
+    translations = [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]
+    normalizer = integral_normalizer(
+        rotations, translations, prim_generators=[rotations.index(IDENTITY)]
+    )
+    assert normalizer == []
 
 
 def test_integral_normalizer_invalid_generator_index():

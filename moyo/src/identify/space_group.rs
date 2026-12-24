@@ -5,6 +5,7 @@ use nalgebra::{Dyn, Matrix3, OMatrix, OVector, U3, Vector3};
 use serde::Serialize;
 
 use super::point_group::PointGroup;
+use super::rotation_type::identify_rotation_types;
 use crate::base::{
     Lattice, MoyoError, Operations, OriginShift, ProperUnimodularTransformation, UnimodularLinear,
     UnimodularTransformation, project_rotations,
@@ -90,6 +91,8 @@ impl SpaceGroup {
         setting: Setting,
         epsilon: f64,
     ) -> Result<Self, MoyoError> {
+        // Reject non-crystallographic rotations before the basis change multiplies them
+        identify_rotation_types(&project_rotations(prim_operations))?;
         let (_, reduced_trans_mat) = lattice.minkowski_reduce()?;
         let to_reduced = UnimodularTransformation::from_linear(reduced_trans_mat);
         let reduced_prim_operations = to_reduced.transform_operations(prim_operations);
@@ -355,6 +358,23 @@ mod tests {
         let b = OVector::<f64, Dyn>::from_row_slice(&[0.0, 0.0, 0.0, 0.0, 0.5, 0.0]);
         let x = solve_mod1(&a, &b, EPS);
         assert_eq!(x, None);
+    }
+
+    #[test]
+    fn test_space_group_non_crystallographic_rotation() {
+        use crate::base::{MoyoError, Operation, Translation};
+        use crate::identify::rotation_type::non_crystallographic_rotations;
+
+        for rotation in non_crystallographic_rotations() {
+            let prim_operations = vec![
+                Operation::identity(),
+                Operation::new(rotation, Translation::zeros()),
+            ];
+            assert_eq!(
+                SpaceGroup::new(&prim_operations, Setting::Standard, EPS).unwrap_err(),
+                MoyoError::GeometricCrystalClassIdentificationError
+            );
+        }
     }
 
     #[test]

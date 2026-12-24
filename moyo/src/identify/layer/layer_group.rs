@@ -1,6 +1,7 @@
 use log::debug;
 use serde::Serialize;
 
+use super::super::rotation_type::identify_rotation_types;
 use super::layer_point_group::LayerPointGroup;
 use super::normalizer::integral_normalizer_2_1;
 use crate::base::{
@@ -119,6 +120,8 @@ impl LayerGroup {
         setting: LayerSetting,
         epsilon: f64,
     ) -> Result<Self, MoyoError> {
+        // Reject non-crystallographic rotations before the basis change multiplies them
+        identify_rotation_types(&project_rotations(prim_layer_operations))?;
         let reduced_trans_mat = Lattice2D::lift_inplane_minkowski_reduce(lattice.basis())?;
         let to_reduced = UnimodularTransformation::from_linear(reduced_trans_mat);
         let reduced_prim_operations = to_reduced.transform_operations(prim_layer_operations);
@@ -230,6 +233,23 @@ mod tests {
             let identified =
                 LayerGroup::new(&prim_operations, LayerSetting::Standard, 1e-8).unwrap();
             assert_eq!(identified.hall_number, hall_number);
+        }
+    }
+
+    #[test]
+    fn test_layer_group_non_crystallographic_rotation() {
+        use crate::base::Operation;
+        use crate::identify::rotation_type::non_crystallographic_rotations;
+
+        for rotation in non_crystallographic_rotations() {
+            let prim_layer_operations = vec![
+                Operation::identity(),
+                Operation::new(rotation, vector![0.0, 0.0, 0.0]),
+            ];
+            assert_eq!(
+                LayerGroup::new(&prim_layer_operations, LayerSetting::Standard, 1e-8).unwrap_err(),
+                MoyoError::GeometricCrystalClassIdentificationError
+            );
         }
     }
 

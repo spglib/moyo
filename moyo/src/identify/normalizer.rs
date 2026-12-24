@@ -4,7 +4,7 @@ use nalgebra::{Dyn, Matrix3, OMatrix, U3, Vector3};
 use serde::Serialize;
 
 use super::point_group::{iter_trans_mat_basis, iter_unimodular_trans_mat};
-use super::rotation_type::identify_rotation_type;
+use super::rotation_type::identify_rotation_types;
 use super::space_group::match_origin_shift;
 use crate::base::{
     AngleTolerance, EPS, Lattice, MoyoError, Operation, Operations, ProperUnimodularTransformation,
@@ -24,6 +24,7 @@ use crate::search::search_bravais_group;
 /// This function relies on the bounded search in `iter_unimodular_trans_mat`.
 /// For a non-reduced basis, the output is only best effort and may not be exhaustive.
 /// Only orientation-preserving conjugators (determinant +1) are returned.
+/// The output is empty if a rotation part is not a crystallographic rotation.
 pub fn integral_normalizer(
     prim_operations: &Operations,
     prim_generators: &Operations,
@@ -32,10 +33,9 @@ pub fn integral_normalizer(
     let prim_rotations = project_rotations(prim_operations);
     let prim_rotation_generators = project_rotations(prim_generators);
 
-    let rotation_types = prim_rotations
-        .iter()
-        .map(identify_rotation_type)
-        .collect::<Vec<_>>();
+    let Ok(rotation_types) = identify_rotation_types(&prim_rotations) else {
+        return vec![];
+    };
 
     let mut conjugators = vec![];
     for trans_mat_basis in
@@ -105,6 +105,10 @@ impl Normalizer {
         angle_tolerance: AngleTolerance,
         preserve_chirality: bool,
     ) -> Result<Self, MoyoError> {
+        // Reject non-crystallographic rotations before the basis change multiplies them
+        identify_rotation_types(&project_rotations(prim_operations))?;
+        identify_rotation_types(&project_rotations(prim_generators))?;
+
         // Reduce to a Minkowski basis (precondition for `search_bravais_group`)
         // and transform operations into that basis. Results are mapped back to
         // the input basis at the end.
@@ -297,6 +301,7 @@ mod tests {
     use super::*;
     use crate::base::{AngleTolerance, Lattice, Operation, UnimodularLinear, traverse};
     use crate::data::HallSymbol;
+    use crate::identify::rotation_type::non_crystallographic_rotations;
 
     const TEST_SYMPREC: f64 = 1e-4;
     const TEST_ANGLE: AngleTolerance = AngleTolerance::Default;
@@ -613,5 +618,78 @@ mod tests {
                 .iter()
                 .all(|&v| (v - v.round()).abs() < 1e-8)
         );
+    }
+
+    #[test]
+    fn test_integral_normalizer_non_crystallographic_operation() {
+        for rotation in non_crystallographic_rotations() {
+            let prim_operations = vec![
+                Operation::identity(),
+                Operation::new(rotation, Translation::zeros()),
+            ];
+            let prim_generators = vec![Operation::identity()];
+            assert!(integral_normalizer(&prim_operations, &prim_generators, EPS).is_empty());
+        }
+    }
+
+    #[test]
+    fn test_integral_normalizer_non_crystallographic_generator() {
+        for rotation in non_crystallographic_rotations() {
+            let prim_operations = vec![Operation::identity()];
+            let prim_generators = vec![Operation::new(rotation, Translation::zeros())];
+            assert!(integral_normalizer(&prim_operations, &prim_generators, EPS).is_empty());
+        }
+    }
+
+    /// Lattice that is not reduced, so that the operations change their basis.
+    fn sheared_cubic_lattice() -> Lattice {
+        Lattice::new(matrix![
+            1.0, 0.0, 0.0;
+            4.0, 1.0, 0.0;
+            0.0, 0.0, 1.0;
+        ])
+    }
+
+    #[test]
+    fn test_normalizer_non_crystallographic_operation() {
+        for rotation in non_crystallographic_rotations() {
+            let prim_operations = vec![
+                Operation::identity(),
+                Operation::new(rotation, Translation::zeros()),
+            ];
+            let prim_generators = vec![Operation::identity()];
+            let normalizer = Normalizer::from_lattice(
+                &sheared_cubic_lattice(),
+                &prim_operations,
+                &prim_generators,
+                TEST_SYMPREC,
+                TEST_ANGLE,
+                false,
+            );
+            assert_eq!(
+                normalizer.unwrap_err(),
+                MoyoError::GeometricCrystalClassIdentificationError
+            );
+        }
+    }
+
+    #[test]
+    fn test_normalizer_non_crystallographic_generator() {
+        for rotation in non_crystallographic_rotations() {
+            let prim_operations = vec![Operation::identity()];
+            let prim_generators = vec![Operation::new(rotation, Translation::zeros())];
+            let normalizer = Normalizer::from_lattice(
+                &sheared_cubic_lattice(),
+                &prim_operations,
+                &prim_generators,
+                TEST_SYMPREC,
+                TEST_ANGLE,
+                false,
+            );
+            assert_eq!(
+                normalizer.unwrap_err(),
+                MoyoError::GeometricCrystalClassIdentificationError
+            );
+        }
     }
 }

@@ -5,7 +5,7 @@ use serde::Serialize;
 
 use super::normalizer::integral_normalizer;
 use super::point_group::{iter_trans_mat_basis, iter_unimodular_trans_mat};
-use super::rotation_type::identify_rotation_type;
+use super::rotation_type::identify_rotation_types;
 use super::space_group::{SpaceGroup, match_origin_shift};
 use crate::base::{
     Lattice, MagneticOperations, MoyoError, Operation, Operations, ProperUnimodularTransformation,
@@ -31,6 +31,13 @@ impl MagneticSpaceGroup {
     /// right-handed reference orientation. Use [`Self::from_lattice`] when the
     /// input lattice is available.
     pub fn new(prim_mag_operations: &MagneticOperations, epsilon: f64) -> Result<Self, MoyoError> {
+        // The reference space group need not contain the time-reversed rotations (type IV)
+        identify_rotation_types(
+            prim_mag_operations
+                .iter()
+                .map(|mops| &mops.operation.rotation),
+        )?;
+
         let (ref_spg, construct_type) =
             identify_reference_space_group(prim_mag_operations, epsilon)
                 .ok_or(MoyoError::ConstructTypeIdentificationError)?;
@@ -155,6 +162,12 @@ impl MagneticSpaceGroup {
         prim_mag_operations: &MagneticOperations,
         epsilon: f64,
     ) -> Result<Self, MoyoError> {
+        // Reject non-crystallographic rotations before the basis change multiplies them
+        identify_rotation_types(
+            prim_mag_operations
+                .iter()
+                .map(|mops| &mops.operation.rotation),
+        )?;
         let (_, reduced_trans_mat) = lattice.minkowski_reduce()?;
         let to_reduced = UnimodularTransformation::from_linear(reduced_trans_mat);
         let reduced_prim_mag_operations =
@@ -344,10 +357,7 @@ fn find_conjugator_type4(
     let stabilized_prim_rotations = project_rotations(stabilized_prim_operations);
     let stabilized_prim_rotation_generators = project_rotations(stabilized_prim_generators);
 
-    let rotation_types = stabilized_prim_rotations
-        .iter()
-        .map(identify_rotation_type)
-        .collect::<Vec<_>>();
+    let rotation_types = identify_rotation_types(&stabilized_prim_rotations).ok()?;
     for trans_mat_basis in iter_trans_mat_basis(
         stabilized_prim_rotations,
         rotation_types,
@@ -378,13 +388,16 @@ fn find_conjugator_type4(
 
 #[cfg(test)]
 mod tests {
+    use nalgebra::matrix;
     use rstest::rstest;
     use test_log::test as test_with_log;
 
     use super::*;
+    use crate::base::MagneticOperation;
     use crate::data::{
         MagneticHallSymbol, NUM_MAGNETIC_SPACE_GROUP_TYPES, magnetic_hall_symbol_entry,
     };
+    use crate::identify::rotation_type::non_crystallographic_rotations;
 
     fn get_prim_mag_operations(uni_number: UNINumber) -> MagneticOperations {
         let mhs = MagneticHallSymbol::from_uni_number(uni_number).unwrap();
@@ -486,6 +499,40 @@ mod tests {
             let prim_mag_operations = get_prim_mag_operations(uni_number as UNINumber);
             let magnetic_space_group = MagneticSpaceGroup::new(&prim_mag_operations, 1e-8).unwrap();
             assert_eq!(magnetic_space_group.uni_number, uni_number as UNINumber);
+        }
+    }
+
+    #[test]
+    fn test_magnetic_space_group_non_crystallographic_rotation() {
+        for rotation in non_crystallographic_rotations() {
+            let prim_mag_operations = vec![
+                MagneticOperation::identity(),
+                MagneticOperation::new(rotation, Translation::zeros(), false),
+            ];
+            assert_eq!(
+                MagneticSpaceGroup::new(&prim_mag_operations, 1e-8).unwrap_err(),
+                MoyoError::GeometricCrystalClassIdentificationError
+            );
+        }
+    }
+
+    // Next to an anti-translation, the reference space group consists of the operations
+    // without time reversal, so it does not contain a time-reversed rotation.
+    #[test]
+    fn test_magnetic_space_group_non_crystallographic_time_reversed_rotation() {
+        let mirror = matrix![1, 0, 0; 0, -1, 0; 0, 0, 1];
+        let anti_translation = Translation::new(0.0, 0.0, 0.5);
+        for rotation in non_crystallographic_rotations() {
+            let prim_mag_operations = vec![
+                MagneticOperation::identity(),
+                MagneticOperation::new(mirror, Translation::zeros(), false),
+                MagneticOperation::new(Rotation::identity(), anti_translation, true),
+                MagneticOperation::new(rotation, anti_translation, true),
+            ];
+            assert_eq!(
+                MagneticSpaceGroup::new(&prim_mag_operations, 1e-8).unwrap_err(),
+                MoyoError::GeometricCrystalClassIdentificationError
+            );
         }
     }
 }

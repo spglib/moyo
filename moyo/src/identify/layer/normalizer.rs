@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use super::super::point_group::{iter_trans_mat_basis, iter_unimodular_trans_mat};
-use super::super::rotation_type::identify_rotation_type;
+use super::super::rotation_type::identify_rotation_types;
 use super::super::space_group::match_origin_shift;
 use crate::base::{Operations, UnimodularLinear, UnimodularTransformation, project_rotations};
 use crate::search::is_layer_block_form;
@@ -25,6 +25,7 @@ use crate::search::is_layer_block_form;
 /// Same input contract as [`super::super::integral_normalizer`]:
 /// `prim_operations` is expected in a reduced basis; the result is
 /// best-effort within `iter_unimodular_trans_mat`'s bounded search.
+/// The result is empty if a rotation part is not a crystallographic rotation.
 pub fn integral_normalizer_2_1(
     prim_operations: &Operations,
     prim_generators: &Operations,
@@ -33,10 +34,9 @@ pub fn integral_normalizer_2_1(
     let prim_rotations = project_rotations(prim_operations);
     let prim_rotation_generators = project_rotations(prim_generators);
 
-    let rotation_types = prim_rotations
-        .iter()
-        .map(identify_rotation_type)
-        .collect::<Vec<_>>();
+    let Ok(rotation_types) = identify_rotation_types(&prim_rotations) else {
+        return vec![];
+    };
 
     let mut conjugators = vec![];
     for trans_mat_basis in
@@ -116,4 +116,32 @@ fn layer_exact_s_z(
         }
     }
     chosen
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::base::{EPS, Operation, Translation};
+    use crate::identify::rotation_type::non_crystallographic_rotations;
+
+    #[test]
+    fn test_integral_normalizer_2_1_non_crystallographic_operation() {
+        for rotation in non_crystallographic_rotations() {
+            let prim_operations = vec![
+                Operation::identity(),
+                Operation::new(rotation, Translation::zeros()),
+            ];
+            let prim_generators = vec![Operation::identity()];
+            assert!(integral_normalizer_2_1(&prim_operations, &prim_generators, EPS).is_empty());
+        }
+    }
+
+    #[test]
+    fn test_integral_normalizer_2_1_non_crystallographic_generator() {
+        for rotation in non_crystallographic_rotations() {
+            let prim_operations = vec![Operation::identity()];
+            let prim_generators = vec![Operation::new(rotation, Translation::zeros())];
+            assert!(integral_normalizer_2_1(&prim_operations, &prim_generators, EPS).is_empty());
+        }
+    }
 }

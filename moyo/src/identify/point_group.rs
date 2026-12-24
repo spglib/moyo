@@ -7,7 +7,7 @@ use nalgebra::Matrix3;
 use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 
-use super::rotation_type::{RotationType, identify_rotation_type};
+use super::rotation_type::{RotationType, identify_rotation_type, identify_rotation_types};
 use crate::base::{
     Lattice, MoyoError, Operation, Rotations, Translation, UnimodularLinear,
     UnimodularTransformation, project_rotations,
@@ -58,7 +58,7 @@ impl PointGroup {
     }
 
     fn identify(prim_rotations: &Rotations) -> Result<Self, MoyoError> {
-        let rotation_types = prim_rotations.iter().map(identify_rotation_type).collect();
+        let rotation_types = identify_rotation_types(prim_rotations)?;
         let geometric_crystal_class = identify_geometric_crystal_class(&rotation_types)?;
         debug!("Geometric crystal class: {:?}", geometric_crystal_class);
 
@@ -89,6 +89,8 @@ impl PointGroup {
     /// The matrix `P` refers to the original input basis: `A_db = A_input P`.
     /// Its determinant has the sign of the input basis determinant.
     pub fn from_lattice(lattice: &Lattice, prim_rotations: &Rotations) -> Result<Self, MoyoError> {
+        // Reject non-crystallographic rotations before the basis change multiplies them
+        identify_rotation_types(prim_rotations)?;
         let (_, reduced_trans_mat) = lattice.minkowski_reduce()?;
         let reduced_prim_operations = UnimodularTransformation::from_linear(reduced_trans_mat)
             .transform_operations(
@@ -311,11 +313,12 @@ pub fn iter_trans_mat_basis(
         .collect::<Vec<_>>();
 
     let order = prim_rotations.len();
+    // A generator that is not a crystallographic rotation has no candidate
     let candidates: Vec<Vec<usize>> = other_prim_generator_rotation_types
         .iter()
         .map(|&rotation_type| {
             (0..order)
-                .filter(|&i| rotation_types[i] == rotation_type)
+                .filter(|&i| Some(rotation_types[i]) == rotation_type)
                 .collect()
         })
         .collect();
@@ -371,6 +374,7 @@ mod tests {
 
     use super::*;
     use crate::base::traverse;
+    use crate::identify::rotation_type::non_crystallographic_rotations;
 
     #[test]
     fn test_point_group_match() {
@@ -412,6 +416,17 @@ mod tests {
             for rotation in prim_rotations_actual {
                 assert!(prim_rotations_set.contains(&rotation));
             }
+        }
+    }
+
+    #[test]
+    fn test_point_group_non_crystallographic_rotation() {
+        for rotation in non_crystallographic_rotations() {
+            let prim_rotations = vec![Matrix3::identity(), rotation];
+            assert_eq!(
+                PointGroup::new(&prim_rotations).unwrap_err(),
+                MoyoError::GeometricCrystalClassIdentificationError
+            );
         }
     }
 }

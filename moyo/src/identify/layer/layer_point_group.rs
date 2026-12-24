@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use super::super::point_group::{
     identify_geometric_crystal_class, iter_trans_mat_basis, iter_unimodular_trans_mat,
 };
-use super::super::rotation_type::identify_rotation_type;
+use super::super::rotation_type::identify_rotation_types;
 use crate::base::{MoyoError, Rotations, UnimodularLinear};
 use crate::data::{
     LayerArithmeticNumber, LayerPointGroupRepresentative, iter_layer_arithmetic_crystal_entry,
@@ -34,7 +34,7 @@ impl LayerPointGroup {
     /// `is_layer_block_form` before exposing them); this routine does
     /// not re-validate.
     pub fn new(prim_rotations: &Rotations) -> Result<Self, MoyoError> {
-        let rotation_types = prim_rotations.iter().map(identify_rotation_type).collect();
+        let rotation_types = identify_rotation_types(prim_rotations)?;
         let geometric_crystal_class = identify_geometric_crystal_class(&rotation_types)?;
         debug!(
             "Layer point group: geometric crystal class {:?}",
@@ -96,7 +96,8 @@ mod tests {
     use std::collections::HashSet;
 
     use super::*;
-    use crate::base::traverse;
+    use crate::base::{Rotation, traverse};
+    use crate::identify::rotation_type::non_crystallographic_rotations;
 
     /// Round-trip: for every layer arithmetic class, expand its
     /// canonical primitive generators, traverse to the full rotation
@@ -162,6 +163,17 @@ mod tests {
                     arithmetic_number
                 );
             }
+        }
+    }
+
+    #[test]
+    fn test_layer_point_group_non_crystallographic_rotation() {
+        for rotation in non_crystallographic_rotations() {
+            let prim_rotations = vec![Rotation::identity(), rotation];
+            assert_eq!(
+                LayerPointGroup::new(&prim_rotations).unwrap_err(),
+                MoyoError::GeometricCrystalClassIdentificationError
+            );
         }
     }
 }

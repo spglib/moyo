@@ -1,7 +1,8 @@
 use nalgebra::{Matrix3, matrix, vector};
 
 use moyo::base::{
-    AngleTolerance, Lattice, LayerLattice, Operations, Rotations, UnimodularTransformation,
+    AngleTolerance, Lattice, LayerLattice, MagneticOperation, MoyoError, Operation, Operations,
+    Rotation, Rotations, UnimodularTransformation,
 };
 use moyo::data::{
     HallSymbol, LayerSetting, Setting, hall_symbol_entry, magnetic_operations_from_uni_number,
@@ -183,4 +184,106 @@ fn layer_group_witness_from_lattice() {
         &reference,
         2,
     );
+}
+
+/// The identity and one integer matrix whose trace and determinant belong to no
+/// crystallographic rotation, for each such matrix.
+fn non_crystallographic_operations() -> Vec<Operations> {
+    let rotations: [Rotation; 6] = [
+        Rotation::zeros(),
+        matrix![2, 0, 0; 0, 1, 0; 0, 0, 1],
+        matrix![3, 1, 0; 2, 1, 0; 0, 0, 1],
+        matrix![i32::MAX, 0, 0; 0, i32::MAX, 0; 0, 0, i32::MAX],
+        Rotation::from_element(i32::MAX),
+        Rotation::from_element(i32::MIN),
+    ];
+    rotations
+        .into_iter()
+        .map(|rotation| {
+            vec![
+                Operation::identity(),
+                Operation::new(rotation, vector![0.0, 0.0, 0.0]),
+            ]
+        })
+        .collect()
+}
+
+/// Lattices that are not reduced, so that identification changes the basis of the
+/// operations.
+fn skewed_lattices() -> [Lattice; 2] {
+    rebases().map(|rebase| {
+        rebase.transform_lattice(&Lattice {
+            basis: Matrix3::from_diagonal(&vector![4.0, 4.0, 6.0]),
+        })
+    })
+}
+
+#[test]
+fn point_group_non_crystallographic_rotation_from_lattice() {
+    for lattice in skewed_lattices() {
+        for operations in non_crystallographic_operations() {
+            assert_eq!(
+                PointGroup::from_lattice(&lattice, &project_rotations(&operations)).unwrap_err(),
+                MoyoError::GeometricCrystalClassIdentificationError
+            );
+        }
+    }
+}
+
+#[test]
+fn space_group_non_crystallographic_rotation_from_lattice() {
+    for lattice in skewed_lattices() {
+        for operations in non_crystallographic_operations() {
+            assert_eq!(
+                SpaceGroup::from_lattice(&lattice, &operations, Setting::Standard, 1e-8)
+                    .unwrap_err(),
+                MoyoError::GeometricCrystalClassIdentificationError
+            );
+        }
+    }
+}
+
+#[test]
+fn magnetic_space_group_non_crystallographic_rotation_from_lattice() {
+    for lattice in skewed_lattices() {
+        for operations in non_crystallographic_operations() {
+            for time_reversal in [false, true] {
+                // Only the non-crystallographic operation carries the time reversal
+                let magnetic_operations = operations
+                    .iter()
+                    .map(|operation| {
+                        MagneticOperation::from_operation(
+                            operation.clone(),
+                            time_reversal && operation.rotation != Rotation::identity(),
+                        )
+                    })
+                    .collect();
+                assert_eq!(
+                    MagneticSpaceGroup::from_lattice(&lattice, &magnetic_operations, 1e-8)
+                        .unwrap_err(),
+                    MoyoError::GeometricCrystalClassIdentificationError
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn layer_group_non_crystallographic_rotation_from_lattice() {
+    let rebase = UnimodularTransformation::from_linear(matrix![0, -1, 0; 1, 4, 0; 0, 0, 1]);
+    let lattice = LayerLattice::new(
+        rebase.transform_lattice(&Lattice {
+            basis: Matrix3::from_diagonal(&vector![3.0, 4.0, 5.0]),
+        }),
+        1e-4,
+        AngleTolerance::Default,
+    )
+    .unwrap();
+    for operations in non_crystallographic_operations() {
+        assert_eq!(
+            LayerGroup::from_lattice(&lattice, &operations, LayerSetting::Standard, 1e-8)
+                .unwrap_err(),
+            MoyoError::GeometricCrystalClassIdentificationError
+        );
+    }
 }
