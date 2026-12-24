@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import logging
 
 import numpy as np
@@ -10,6 +11,8 @@ from moyopy import (
     CollinearMagneticCell,
     MoyoCollinearMagneticDataset,
     MoyoDataset,
+    MoyoNonCollinearMagneticDataset,
+    NonCollinearMagneticCell,
     NormalizerWyckoffPositions,
     Setting,
     UnimodularTransformation,
@@ -132,6 +135,16 @@ def test_moyo_dataset_py_obj_serialization(wurtzite: Cell):
     assert serialized.std_cell.num_atoms == dataset.std_cell.num_atoms
 
 
+@pytest.mark.parametrize("cell_key", ["std_cell", "prim_std_cell"])
+def test_moyo_dataset_deserialization_rejects_mismatched_lengths(wurtzite: Cell, cell_key: str):
+    obj = MoyoDataset(wurtzite).as_dict()
+    obj[cell_key]["numbers"].append(1)
+    with pytest.raises(ValueError, match="positions and numbers should be the same length"):
+        MoyoDataset.deserialize_json(json.dumps(obj))
+    with pytest.raises(ValueError, match="positions and numbers should be the same length"):
+        MoyoDataset.from_dict(obj)
+
+
 def test_moyo_dataset_repr(wurtzite: Cell):
     dataset = MoyoDataset(wurtzite)
     dataset_str = str(dataset)
@@ -201,3 +214,50 @@ def test_moyo_collinear_magnetic_dataset(rutile_type3: CollinearMagneticCell):
     assert dataset2.uni_number == uni_number
     dataset3 = MoyoCollinearMagneticDataset(dataset.prim_std_mag_cell)
     assert dataset3.uni_number == uni_number
+
+
+def test_moyo_collinear_magnetic_dataset_serialization(rutile_type3: CollinearMagneticCell):
+    dataset = MoyoCollinearMagneticDataset(rutile_type3)
+    serialized = dataset.serialize_json()
+    deserialized = MoyoCollinearMagneticDataset.deserialize_json(serialized)
+    assert deserialized.uni_number == dataset.uni_number
+    assert deserialized.std_mag_cell.num_atoms == dataset.std_mag_cell.num_atoms
+
+
+def test_moyo_collinear_magnetic_dataset_py_obj_serialization(rutile_type3: CollinearMagneticCell):
+    dataset = MoyoCollinearMagneticDataset(rutile_type3)
+    deserialized = dataset.as_dict()
+    serialized = MoyoCollinearMagneticDataset.from_dict(deserialized)
+    assert serialized.as_dict() == deserialized
+
+
+@pytest.mark.parametrize("cell_key", ["std_mag_cell", "prim_std_mag_cell"])
+def test_moyo_collinear_magnetic_dataset_deserialization_rejects_mismatched_lengths(
+    rutile_type3: CollinearMagneticCell, cell_key: str
+):
+    obj = MoyoCollinearMagneticDataset(rutile_type3).as_dict()
+    obj[cell_key]["magnetic_moments"].append(0.0)
+    message = "positions and magnetic_moments should be the same length"
+    with pytest.raises(ValueError, match=message):
+        MoyoCollinearMagneticDataset.deserialize_json(json.dumps(obj))
+    with pytest.raises(ValueError, match=message):
+        MoyoCollinearMagneticDataset.from_dict(obj)
+
+
+def test_moyo_noncollinear_magnetic_dataset_serialization(
+    rutile_type3_noncollinear: NonCollinearMagneticCell,
+):
+    dataset = MoyoNonCollinearMagneticDataset(rutile_type3_noncollinear)
+    serialized = dataset.serialize_json()
+    deserialized = MoyoNonCollinearMagneticDataset.deserialize_json(serialized)
+    assert deserialized.uni_number == dataset.uni_number
+    assert deserialized.std_mag_cell.num_atoms == dataset.std_mag_cell.num_atoms
+
+
+def test_moyo_noncollinear_magnetic_dataset_py_obj_serialization(
+    rutile_type3_noncollinear: NonCollinearMagneticCell,
+):
+    dataset = MoyoNonCollinearMagneticDataset(rutile_type3_noncollinear)
+    deserialized = dataset.as_dict()
+    serialized = MoyoNonCollinearMagneticDataset.from_dict(deserialized)
+    assert serialized.as_dict() == deserialized
