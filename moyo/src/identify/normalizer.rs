@@ -24,6 +24,8 @@ use crate::search::search_bravais_group;
 /// This function relies on the bounded search in `iter_unimodular_trans_mat`.
 /// For a non-reduced basis, the output is only best effort and may not be exhaustive.
 /// Only orientation-preserving conjugators (determinant +1) are returned.
+/// `prim_generators` should generate `prim_operations` up to lattice translations, because a
+/// conjugator is checked against the generators only. An empty list fits the identity alone.
 /// The output is empty if a rotation part is not a crystallographic rotation, if a
 /// translation part is not finite, or if `epsilon` is NaN.
 pub fn integral_normalizer(
@@ -633,22 +635,18 @@ mod tests {
 
     #[test]
     fn test_integral_normalizer_without_generators() {
-        // P 1 and F d -3 m
-        for hall_number in [1, 525] {
-            let hall_symbol = HallSymbol::from_hall_number(hall_number).unwrap();
-            let prim_operations = hall_symbol.primitive_traverse();
+        // The identity alone (P 1) needs no generator. Every unimodular matrix conjugates it
+        // to itself, so the normalizer is a single class up to the centralizer.
+        let prim_operations = HallSymbol::from_hall_number(1)
+            .unwrap()
+            .primitive_traverse();
+        assert_eq!(prim_operations.len(), 1);
 
-            let actual = integral_normalizer(&prim_operations, &vec![], EPS);
-            // The identity operation constrains a conjugator as little as no generator does
-            let expect = integral_normalizer(&prim_operations, &vec![Operation::identity()], EPS);
-
-            assert_eq!(actual.len(), 1);
-            assert_eq!(actual.len(), expect.len());
-            for (actual, expect) in actual.iter().zip(&expect) {
-                assert_eq!(actual.determinant(), 1);
-                assert_eq!(actual.linear(), expect.linear());
-                assert_eq!(actual.origin_shift(), expect.origin_shift());
-            }
+        let normalizer = integral_normalizer(&prim_operations, &vec![], EPS);
+        assert_eq!(normalizer.len(), 1);
+        for conjugator in &normalizer {
+            assert_eq!(conjugator.determinant(), 1);
+            assert_eq!(conjugator.origin_shift(), &Vector3::zeros());
         }
     }
 
