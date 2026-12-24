@@ -52,10 +52,11 @@ impl Setting {
     }
 
     pub fn hall_number(&self, number: Number) -> Option<HallNumber> {
+        let idx = (number as usize).checked_sub(1)?;
         match self {
             Setting::HallNumber(_) => None,
-            Setting::Spglib => SPGLIB_HALL_NUMBERS.get(number as usize - 1).cloned(),
-            Setting::Standard => STANDARD_HALL_NUMBERS.get(number as usize - 1).cloned(),
+            Setting::Spglib => SPGLIB_HALL_NUMBERS.get(idx).cloned(),
+            Setting::Standard => STANDARD_HALL_NUMBERS.get(idx).cloned(),
         }
     }
 }
@@ -64,5 +65,30 @@ impl Default for Setting {
     fn default() -> Self {
         // Differ from spglib's default!
         Self::Standard
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::data::hall_symbol_entry;
+
+    #[test]
+    fn test_hall_number_lookup() {
+        for setting in [Setting::Spglib, Setting::Standard] {
+            for number in 1..=230 {
+                let hall_number = setting.hall_number(number).unwrap();
+                assert_eq!(hall_symbol_entry(hall_number).unwrap().number, number);
+            }
+        }
+        // No. 48 (Pnnn): origin choice 1 for spglib, origin choice 2 for standard
+        assert_eq!(Setting::Spglib.hall_number(48), Some(228));
+        assert_eq!(Setting::Standard.hall_number(48), Some(229));
+        assert_eq!(Setting::HallNumber(1).hall_number(1), None);
+
+        for number in [0, -1, i32::MIN, 231, i32::MAX] {
+            assert_eq!(Setting::Spglib.hall_number(number), None);
+            assert_eq!(Setting::Standard.hall_number(number), None);
+        }
     }
 }

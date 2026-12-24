@@ -55,6 +55,9 @@ impl HallSymbolEntry {
 }
 
 pub fn hall_symbol_entry(hall_number: HallNumber) -> Option<HallSymbolEntry> {
+    if hall_number < 1 {
+        return None;
+    }
     HALL_SYMBOL_DATABASE
         .get((hall_number - 1) as usize)
         .cloned()
@@ -4348,12 +4351,25 @@ static HALL_SYMBOL_DATABASE: [HallSymbolEntry; 530] = [
 
 #[cfg(test)]
 mod tests {
-    use super::{HALL_SYMBOL_DATABASE, HallSymbolEntry};
+    use super::{HALL_SYMBOL_DATABASE, HallSymbolEntry, hall_symbol_entry};
     use crate::data::arithmetic_crystal_class::arithmetic_crystal_class_entry;
     use crate::data::hall_symbol::HallSymbol;
 
     fn iter_hall_symbol_entry() -> impl Iterator<Item = &'static HallSymbolEntry> {
         HALL_SYMBOL_DATABASE.iter()
+    }
+
+    #[test]
+    fn test_lookup_bounds() {
+        for hall_number in 1..=530 {
+            assert_eq!(
+                hall_symbol_entry(hall_number).unwrap().hall_number,
+                hall_number
+            );
+        }
+        for hall_number in [0, -1, i32::MIN, 531, i32::MAX] {
+            assert!(hall_symbol_entry(hall_number).is_none());
+        }
     }
 
     #[test]
