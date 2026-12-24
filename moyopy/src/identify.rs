@@ -604,7 +604,8 @@ impl From<PyMagneticSpaceGroup> for MagneticSpaceGroup {
 mod tests {
     use super::{derive_small_generators, generated_closure};
     use crate::data::operations_from_number;
-    use moyo::base::Operations;
+    use moyo::base::{Operation, Operations};
+    use moyo::utils::{to_matrix3, to_vector3};
 
     fn primitive_operations_from_number(number: i32) -> Operations {
         operations_from_number(number, None, true).unwrap().into()
@@ -617,6 +618,23 @@ mod tests {
         let closure = generated_closure(&generators, &prim_operations);
 
         assert!(generators.len() < prim_operations.len());
+        assert_eq!(closure.len(), prim_operations.len());
+    }
+
+    #[test]
+    fn test_derive_small_generators_product_beyond_i32() {
+        // The square of the second rotation does not fit in i32
+        let prim_operations = vec![
+            Operation::identity(),
+            Operation::new(
+                to_matrix3(&[[i32::MAX, 0, 0], [0, i32::MAX, 0], [0, 0, i32::MAX]]),
+                to_vector3(&[0.0, 0.0, 0.0]),
+            ),
+        ];
+        let generators = derive_small_generators(&prim_operations).unwrap();
+        let closure = generated_closure(&generators, &prim_operations);
+
+        assert_eq!(generators.len(), 1);
         assert_eq!(closure.len(), prim_operations.len());
     }
 }
