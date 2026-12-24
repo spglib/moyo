@@ -9,8 +9,9 @@ use crate::utils::to_3x3_slice;
 
 use super::error::MoyoError;
 
-/// Bases with a larger `Lattice::shear` are Minkowski reduced before a stepwise reduction
-const MAX_STEPWISE_SHEAR: f64 = 1e4;
+/// Bases with a larger `Lattice::max_coefficient` are Minkowski reduced before a stepwise
+/// reduction
+const MAX_STEPWISE_COEFFICIENT: f64 = 1e4;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 /// Representing basis vectors of a lattice
@@ -90,13 +91,13 @@ impl Lattice {
         self.reduce_stepwise(delaunay_reduce)
     }
 
-    /// Apply `reduce`, whose run time and memory grow with the shear of the basis. A strongly
-    /// sheared basis is Minkowski reduced first.
+    /// Apply `reduce`, whose run time and memory grow with the coefficients of the
+    /// transformation. A basis that may need large ones is Minkowski reduced first.
     fn reduce_stepwise(
         &self,
         reduce: fn(&Matrix3<f64>) -> (Matrix3<f64>, Matrix3<i32>),
     ) -> Result<(Self, Matrix3<i32>), MoyoError> {
-        if self.shear() <= MAX_STEPWISE_SHEAR {
+        if self.max_coefficient() <= MAX_STEPWISE_COEFFICIENT {
             let (basis, trans_mat) = reduce(&self.basis);
             return Ok((Self { basis }, trans_mat));
         }
@@ -107,9 +108,19 @@ impl Lattice {
         Ok((Self { basis }, trans_mat))
     }
 
-    /// Product of the basis lengths over the volume, at most sqrt(2) for a Minkowski reduced basis
-    fn shear(&self) -> f64 {
-        self.basis.column_iter().map(|v| v.norm()).product::<f64>() / self.volume()
+    /// Bound for the integer coefficients of lattice vectors no longer than the basis vectors.
+    /// The i-th coefficient of a vector is its dot product with the i-th reciprocal vector.
+    fn max_coefficient(&self) -> f64 {
+        let Some(reciprocal) = self.basis.try_inverse() else {
+            return f64::INFINITY;
+        };
+        let max_length = self
+            .basis
+            .column_iter()
+            .map(|v| v.norm())
+            .fold(0.0, f64::max);
+        let max_reciprocal_length = reciprocal.row_iter().map(|v| v.norm()).fold(0.0, f64::max);
+        max_length * max_reciprocal_length
     }
 
     /// Return metric tensor of the basis vectors
@@ -206,17 +217,18 @@ mod tests {
     #[rstest]
     #[case::niggli(Lattice::niggli_reduce)]
     #[case::delaunay(Lattice::delaunay_reduce)]
-    fn test_reduction_of_strongly_sheared_basis(
+    fn test_reduction_with_large_coefficients(
         #[case] reduce: fn(&Lattice) -> Result<(Lattice, Matrix3<i32>), MoyoError>,
+        #[values(2.0, 1e9)] height: f64,
     ) {
-        // One step per unit of shear would take minutes and gigabytes
-        let lattice = Lattice::new(matrix![1.0, 0.0, 0.0; 1e9, 2.0, 0.0; 0.0, 0.0, 3.0]);
+        // One step per unit of the coefficient 1e9 would take minutes and gigabytes
+        let lattice = Lattice::new(matrix![1.0, 0.0, 0.0; 1e9, height, 0.0; 0.0, 0.0, 2e9]);
         let (reduced, transformation) = reduce(&lattice).unwrap();
         assert_relative_eq!(reduced.basis, lattice.basis * transformation.map(f64::from));
         assert!(reduced.is_minkowski_reduced());
 
         // The transformation does not fit in i32
-        let lattice = Lattice::new(matrix![1.0, 0.0, 0.0; 1e10, 2.0, 0.0; 0.0, 0.0, 3.0]);
+        let lattice = Lattice::new(matrix![1.0, 0.0, 0.0; 1e10, height, 0.0; 0.0, 0.0, 2e9]);
         assert!(reduce(&lattice).is_err());
     }
 
