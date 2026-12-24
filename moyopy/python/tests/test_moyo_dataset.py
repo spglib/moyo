@@ -10,6 +10,8 @@ from moyopy import (
     CollinearMagneticCell,
     MoyoCollinearMagneticDataset,
     MoyoDataset,
+    MoyoNonCollinearMagneticDataset,
+    NonCollinearMagneticCell,
     NormalizerWyckoffPositions,
     UnimodularTransformation,
     WyckoffPosition,
@@ -183,3 +185,37 @@ def test_moyo_collinear_magnetic_dataset(rutile_type3: CollinearMagneticCell):
     assert dataset2.uni_number == uni_number
     dataset3 = MoyoCollinearMagneticDataset(dataset.prim_std_mag_cell)
     assert dataset3.uni_number == uni_number
+
+
+def test_moyo_collinear_magnetic_dataset_serialization(rutile_type3: CollinearMagneticCell):
+    dataset = MoyoCollinearMagneticDataset(rutile_type3)
+    serialized = dataset.serialize_json()
+    deserialized = MoyoCollinearMagneticDataset.deserialize_json(serialized)
+    assert deserialized.uni_number == dataset.uni_number
+    assert deserialized.std_mag_cell.num_atoms == dataset.std_mag_cell.num_atoms
+
+
+def test_moyo_collinear_magnetic_dataset_py_obj_serialization(rutile_type3: CollinearMagneticCell):
+    dataset = MoyoCollinearMagneticDataset(rutile_type3)
+    deserialized = dataset.as_dict()
+    serialized = MoyoCollinearMagneticDataset.from_dict(deserialized)
+    assert serialized.as_dict() == deserialized
+
+
+def test_moyo_noncollinear_magnetic_dataset_serialization(
+    rutile_type3_noncollinear: NonCollinearMagneticCell,
+):
+    dataset = MoyoNonCollinearMagneticDataset(rutile_type3_noncollinear)
+    serialized = dataset.serialize_json()
+    deserialized = MoyoNonCollinearMagneticDataset.deserialize_json(serialized)
+    assert deserialized.uni_number == dataset.uni_number
+    assert deserialized.std_mag_cell.num_atoms == dataset.std_mag_cell.num_atoms
+
+
+def test_moyo_noncollinear_magnetic_dataset_py_obj_serialization(
+    rutile_type3_noncollinear: NonCollinearMagneticCell,
+):
+    dataset = MoyoNonCollinearMagneticDataset(rutile_type3_noncollinear)
+    deserialized = dataset.as_dict()
+    serialized = MoyoNonCollinearMagneticDataset.from_dict(deserialized)
+    assert serialized.as_dict() == deserialized

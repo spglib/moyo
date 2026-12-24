@@ -86,11 +86,21 @@ pub fn orbits_from_permutations(num_atoms: usize, permutations: &[Permutation]) 
 mod tests {
     use std::panic;
 
-    use nalgebra::{Matrix3, vector};
+    use nalgebra::{Matrix3, matrix, vector};
+    use serde_json::{Value, json};
 
     use super::{Cell, orbits_from_permutations};
     use crate::base::lattice::Lattice;
     use crate::base::permutation::Permutation;
+
+    /// JSON of a cell with the given numbers of positions and atomic numbers
+    fn cell_json(num_positions: usize, num_numbers: usize) -> Value {
+        json!({
+            "lattice": {"basis": [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]},
+            "positions": vec![[0.0, 0.0, 0.0]; num_positions],
+            "numbers": vec![1; num_numbers],
+        })
+    }
 
     #[test]
     fn test_orbits_from_permutations() {
@@ -120,5 +130,36 @@ mod tests {
 
         let result = panic::catch_unwind(|| Cell::new(lattice, positions, numbers));
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_json_round_trip() {
+        let cell = Cell::new(
+            Lattice::new(matrix![
+                1.0, 0.0, 0.0;
+                0.0, 2.0, 0.0;
+                0.5, 0.0, 3.0;
+            ]),
+            vec![vector![0.0, 0.0, 0.0], vector![0.25, 0.5, 0.75]],
+            vec![1, 8],
+        );
+
+        let serialized = serde_json::to_string(&cell).unwrap();
+        assert_eq!(
+            serialized,
+            r#"{"lattice":{"basis":[1.0,0.0,0.0,0.0,2.0,0.0,0.5,0.0,3.0]},"positions":[[0.0,0.0,0.0],[0.25,0.5,0.75]],"numbers":[1,8]}"#
+        );
+
+        let deserialized: Cell = serde_json::from_str(&serialized).unwrap();
+        assert_eq!(deserialized.lattice.basis, cell.lattice.basis);
+        assert_eq!(deserialized.positions, cell.positions);
+        assert_eq!(deserialized.numbers, cell.numbers);
+    }
+
+    #[test]
+    fn test_deserialize_empty_cell() {
+        let cell: Cell = serde_json::from_value(cell_json(0, 0)).unwrap();
+        assert_eq!(cell.num_atoms(), 0);
+        assert!(cell.numbers.is_empty());
     }
 }
