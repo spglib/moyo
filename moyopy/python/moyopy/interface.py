@@ -84,7 +84,7 @@ class MoyoAdapter:
             A mapping from integer indices used in the Moyo Cell to the original pymatgen
             SpeciesLike objects.
         """
-        if structure.is_ordered and _is_determined_by_atomic_numbers(structure):
+        if structure.is_ordered and _has_distinct_atomic_numbers(structure):
             warn("Structure is ordered. Consider using from_structure.")
 
         unique_species, unique_species_mapping = _get_unique_species_and_mapping(structure)
@@ -216,7 +216,7 @@ class MoyoNonCollinearMagneticAdapter:
             A mapping from integer indices used in the Moyo NonCollinearMagneticCell to the
             original pymatgen SpeciesLike objects.
         """
-        if structure.is_ordered and _is_determined_by_atomic_numbers(structure):
+        if structure.is_ordered and _has_distinct_atomic_numbers(structure):
             warn("Structure is ordered. Consider using from_structure.")
 
         unique_species, unique_species_mapping = _get_unique_species_and_mapping(structure)
@@ -253,7 +253,8 @@ def _species_from_numbers(
     return [Element.from_Z(number) for number in numbers]
 
 
-def _is_determined_by_atomic_numbers(structure: Structure) -> bool:
+def _has_distinct_atomic_numbers(structure: Structure) -> bool:
+    """Whether different species have different atomic numbers. DummySpecies have none."""
     species = {site.specie for site in structure}
     has_dummy = any(isinstance(specie, DummySpecies) for specie in species)
     return not has_dummy and len({specie.Z for specie in species}) == len(species)
@@ -264,7 +265,7 @@ def _atomic_numbers(structure: Structure) -> list[int]:
         raise ValueError(
             "DummySpecies have no atomic number. Use from_disordered_structure instead."
         )
-    if not _is_determined_by_atomic_numbers(structure):
+    if not _has_distinct_atomic_numbers(structure):
         warn(
             "Species of the same element, e.g. Fe2+ and Fe3+, are treated as identical. "
             "Use from_disordered_structure to distinguish them."
