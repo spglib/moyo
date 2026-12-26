@@ -58,7 +58,11 @@ impl PointGroup {
     }
 
     fn identify(prim_rotations: &Rotations) -> Result<Self, MoyoError> {
-        let rotation_types = prim_rotations.iter().map(identify_rotation_type).collect();
+        let rotation_types = prim_rotations
+            .iter()
+            .map(identify_rotation_type)
+            .collect::<Option<Vec<_>>>()
+            .ok_or(MoyoError::GeometricCrystalClassIdentificationError)?;
         let geometric_crystal_class = identify_geometric_crystal_class(&rotation_types)?;
         debug!("Geometric crystal class: {:?}", geometric_crystal_class);
 
@@ -315,7 +319,7 @@ pub fn iter_trans_mat_basis(
         .iter()
         .map(|&rotation_type| {
             (0..order)
-                .filter(|&i| rotation_types[i] == rotation_type)
+                .filter(|&i| Some(rotation_types[i]) == rotation_type)
                 .collect()
         })
         .collect();

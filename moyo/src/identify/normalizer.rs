@@ -32,10 +32,13 @@ pub fn integral_normalizer(
     let prim_rotations = project_rotations(prim_operations);
     let prim_rotation_generators = project_rotations(prim_generators);
 
-    let rotation_types = prim_rotations
+    let Some(rotation_types) = prim_rotations
         .iter()
         .map(identify_rotation_type)
-        .collect::<Vec<_>>();
+        .collect::<Option<Vec<_>>>()
+    else {
+        return vec![];
+    };
 
     let mut conjugators = vec![];
     for trans_mat_basis in

@@ -33,6 +33,30 @@ def test_identify_point_group(number: int, arithmetic_number: int):
 
 
 @pytest.mark.parametrize(
+    "rotation",
+    [
+        pytest.param([[0, 0, 0], [0, 0, 0], [0, 0, 0]], id="singular"),
+        pytest.param([[2, 0, 0], [0, 1, 0], [0, 0, 1]], id="det2"),
+        pytest.param([[2**31 - 1, 0, 0], [0, 2**31 - 1, 0], [0, 0, 2**31 - 1]], id="i32_max"),
+    ],
+)
+def test_identify_non_crystallographic_rotation(rotation: list[list[int]]):
+    rotations = [[[1, 0, 0], [0, 1, 0], [0, 0, 1]], rotation]
+    translations = [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]
+
+    message = "Geometric crystal class identification failed"
+    with pytest.raises(ValueError, match=message):
+        PointGroup(rotations)
+    with pytest.raises(ValueError, match=message):
+        SpaceGroup(rotations, translations)
+    with pytest.raises(ValueError, match=message):
+        LayerGroup(rotations, translations)
+    with pytest.raises(ValueError, match=message):
+        MagneticSpaceGroup(rotations, translations, [False, False])
+    assert integral_normalizer(rotations, translations, prim_generators=[0]) == []
+
+
+@pytest.mark.parametrize(
     "number",
     [
         158,  # P3c1
