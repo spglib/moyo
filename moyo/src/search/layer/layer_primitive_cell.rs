@@ -63,6 +63,12 @@ impl LayerPrimitiveCell {
             layer_cell.numbers().to_vec(),
         );
 
+        // The determinant of a tiny basis underflows to zero, so it has no inverse
+        if owned_cell.num_atoms() == 0 || owned_cell.lattice.basis.try_inverse().is_none() {
+            debug!("The cell has no atoms or its basis is not invertible.");
+            return Err(MoyoError::PrimitiveCellError);
+        }
+
         let (reduced_cell, reduced_trans_mat) = minkowski_reduce_inplane(&owned_cell)?;
 
         // Sanity-check tolerance against the *reduced* in-plane vectors.

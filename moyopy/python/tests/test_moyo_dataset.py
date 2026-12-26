@@ -11,6 +11,7 @@ from moyopy import (
     CollinearMagneticCell,
     MoyoCollinearMagneticDataset,
     MoyoDataset,
+    MoyoLayerDataset,
     MoyoNonCollinearMagneticDataset,
     NonCollinearMagneticCell,
     NormalizerWyckoffPositions,
@@ -29,6 +30,29 @@ def test_moyo_dataset(wurtzite: Cell):
     assert dataset.number == 186
     assert dataset.hall_number == 480
     assert dataset.pearson_symbol == "hP4"
+
+
+@pytest.mark.parametrize(
+    ("scale", "num_atoms"),
+    [
+        pytest.param(1.0, 0, id="no_atoms"),
+        pytest.param(1e-110, 1, id="volume_underflow"),
+    ],
+)
+def test_datasets_reject_degenerate_cell(scale: float, num_atoms: int):
+    basis = [[scale, 0.0, 0.0], [0.0, scale, 0.0], [0.0, 0.0, scale]]
+    positions = [[0.0, 0.0, 0.0]] * num_atoms
+    numbers = [1] * num_atoms
+    cell = Cell(basis, positions, numbers)
+    magnetic_cell = CollinearMagneticCell(basis, positions, numbers, [1.0] * num_atoms)
+    symprec = 1e-5 * scale
+
+    with pytest.raises(ValueError, match="Primitive symmetry search failed"):
+        MoyoDataset(cell, symprec=symprec)
+    with pytest.raises(ValueError, match="Primitive symmetry search failed"):
+        MoyoLayerDataset(cell, symprec=symprec)
+    with pytest.raises(ValueError, match="Primitive magnetic symmetry search failed"):
+        MoyoCollinearMagneticDataset(magnetic_cell, symprec=symprec)
 
 
 @pytest.mark.parametrize(
