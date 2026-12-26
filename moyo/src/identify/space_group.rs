@@ -262,6 +262,9 @@ pub fn match_origin_shift(
         UnimodularTransformation::from_linear(*trans_mat).transform_operations(prim_operations);
     let mut hm_translations = HashMap::new();
     for operation in new_prim_operations.iter() {
+        if !operation.translation.iter().all(|e| e.is_finite()) {
+            return None;
+        }
         hm_translations.insert(operation.rotation, operation.translation);
     }
 
@@ -308,7 +311,8 @@ pub fn solve_mod1(
     let snf = SNF::new(a);
     let mut y = Vector3::<f64>::zeros();
     let lb = snf.l.map(|e| e as f64) * b;
-    for i in 0..3 {
+    // Without equations, snf.d has no diagonal entry and every x is a solution
+    for i in 0..a.nrows().min(3) {
         if snf.d[(i, i)] == 0 {
             let lbi = lb[i] - lb[i].round();
             if lbi.abs() > epsilon {
@@ -324,7 +328,8 @@ pub fn solve_mod1(
     // Check solution
     let mut residual = a.map(|e| e as f64) * x - b;
     residual -= residual.map(|e| e.round()); // in [-0.5, 0.5]
-    if residual.iter().any(|e| e.abs() > epsilon) {
+    // Written so that a NaN residual or epsilon fails the check
+    if !residual.iter().all(|e| e.abs() <= epsilon) {
         return None;
     }
 
@@ -355,6 +360,13 @@ mod tests {
         let b = OVector::<f64, Dyn>::from_row_slice(&[0.0, 0.0, 0.0, 0.0, 0.5, 0.0]);
         let x = solve_mod1(&a, &b, EPS);
         assert_eq!(x, None);
+    }
+
+    #[test]
+    fn test_solve_mod1_without_equations() {
+        let a = OMatrix::<i32, Dyn, U3>::zeros(0);
+        let b = OVector::<f64, Dyn>::zeros(0);
+        assert_eq!(solve_mod1(&a, &b, EPS), Some(vector![0.0, 0.0, 0.0]));
     }
 
     #[test]
