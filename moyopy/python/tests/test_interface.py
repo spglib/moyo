@@ -43,6 +43,27 @@ def test_pymatgen_disordered_moyopy():
     assert structure.species_and_occu == structure2.species_and_occu
 
 
+@pytest.mark.parametrize("adapter", [MoyoAdapter, MoyoNonCollinearMagneticAdapter])
+def test_pymatgen_species_without_distinct_atomic_numbers(adapter, recwarn):
+    def structure(*species):
+        coords = [[0, 0, 0], [0.5, 0.5, 0.5]]
+        magmom = {"magmom": np.zeros((2, 3))}
+        return Structure(4.0 * np.eye(3), species, coords, site_properties=magmom)
+
+    mixed_valence = structure("Fe2+", "Fe3+")
+    dummy = structure("X", "Q")
+    for s in [mixed_valence, dummy]:
+        cell, _ = adapter.from_disordered_structure(s)
+        assert cell.numbers == [0, 1]
+    assert adapter.from_structure(structure("Fe3+", "O2-")).numbers == [26, 8]
+    assert not recwarn
+
+    with pytest.warns(UserWarning, match="Use from_disordered_structure"):
+        assert adapter.from_structure(mixed_valence).numbers == [26, 26]
+    with pytest.raises(ValueError, match="DummySpecies have no atomic number"):
+        adapter.from_structure(dummy)
+
+
 def test_ase_moyopy(wurtzite: Cell):
     atoms = MoyoAdapter.get_atoms(wurtzite)
     cell = MoyoAdapter.from_atoms(atoms)
