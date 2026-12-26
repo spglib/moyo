@@ -87,6 +87,22 @@ def test_identify_space_group_unknown_hall_number(
         )
 
 
+def test_identify_space_group_nan_epsilon():
+    operations = operations_from_number(225, primitive=True)
+    with pytest.raises(ValueError, match="Space group type identification failed"):
+        SpaceGroup(operations.rotations, operations.translations, epsilon=float("nan"))
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf")])
+@pytest.mark.parametrize("index", range(4))
+def test_identify_space_group_non_finite_translation(index: int, value: float):
+    operations = operations_from_number(16, primitive=True)  # P222
+    translations = [list(translation) for translation in operations.translations]
+    translations[index][0] = value
+    with pytest.raises(ValueError, match="Space group type identification failed"):
+        SpaceGroup(operations.rotations, translations)
+
+
 @pytest.mark.parametrize(
     "number",
     [
@@ -196,6 +212,12 @@ def test_integral_normalizer_defaults_to_small_generators():
     assert all(len(transformation.linear) == 3 for transformation in actual)
     assert all(len(row) == 3 for transformation in actual for row in transformation.linear)
     assert all(len(transformation.origin_shift) == 3 for transformation in actual)
+
+
+def test_integral_normalizer_p1():
+    # The identity needs no generator, and every unimodular matrix normalizes it.
+    normalizer = integral_normalizer([[[1, 0, 0], [0, 1, 0], [0, 0, 1]]], [[0.0, 0.0, 0.0]])
+    assert len(normalizer) == 1
 
 
 def test_integral_normalizer_invalid_generator_index():
