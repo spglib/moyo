@@ -220,7 +220,9 @@ fn identify_reference_space_group(
     let (fsg, is_type2, _) =
         family_space_group_from_magnetic_space_group(prim_mag_operations, epsilon);
 
-    if (prim_mag_operations.len() % prim_xsg.len() != 0)
+    // A group contains the identity without time reversal, so its XSG is not empty
+    if prim_xsg.is_empty()
+        || (prim_mag_operations.len() % prim_xsg.len() != 0)
         || (prim_mag_operations.len() % fsg.len() != 0)
     {
         debug!("Input magnetic operations are incomplete.");
@@ -382,6 +384,7 @@ mod tests {
     use test_log::test as test_with_log;
 
     use super::*;
+    use crate::base::MagneticOperation;
     use crate::data::{
         MagneticHallSymbol, NUM_MAGNETIC_SPACE_GROUP_TYPES, magnetic_hall_symbol_entry,
     };
@@ -487,5 +490,17 @@ mod tests {
             let magnetic_space_group = MagneticSpaceGroup::new(&prim_mag_operations, 1e-8).unwrap();
             assert_eq!(magnetic_space_group.uni_number, uni_number as UNINumber);
         }
+    }
+
+    #[rstest]
+    #[case(vec![])]
+    #[case(vec![MagneticOperation::new(Rotation::identity(), Translation::zeros(), true)])]
+    fn test_magnetic_space_group_without_ordinary_operation(
+        #[case] prim_mag_operations: MagneticOperations,
+    ) {
+        assert_eq!(
+            MagneticSpaceGroup::new(&prim_mag_operations, 1e-8).unwrap_err(),
+            MoyoError::ConstructTypeIdentificationError
+        );
     }
 }
