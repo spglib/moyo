@@ -32,9 +32,18 @@ $G$ and $H$ are infinite, but the choice above only matters modulo $L$.
 When every rotation in $P$ maps $L$ to itself, the quotient $G/L$ is a finite group with $\lvert P \rvert [T:L]$ elements.
 When some rotation does not, no $H$ exists and `AffineQuotient::new` returns an error.
 
-The subgroup $H$ corresponds to the subgroup $H/L$ of $G/L$, which has exactly one element for each rotation.
-Group theory calls such a subgroup a _complement_ to $T/L$ in $G/L$.
-The problem is now to find all complements to $T/L$ in a finite group.
+The subgroup $H$ corresponds to the subgroup $K = H/L$ of $G/L$, and the two conditions on $H$ become conditions on $K$:
+
+- $H$ has only the translations in $L$: $K \cap T/L = \lbrace 1 \rbrace$.
+- $H$ keeps all rotations in $P$: $K \cdot T/L = G/L$, that is, every element of $G/L$ is a product of an element of $K$ and an element of $T/L$.
+
+**Definition.** Let $N$ be a normal subgroup of a group $Q$.
+A subgroup $K$ of $Q$ is a _complement_ to $N$ in $Q$ if $K \cap N = \lbrace 1 \rbrace$ and $K N = Q$.
+Equivalently, $K$ contains exactly one element of each coset of $N$.
+
+Here $Q = G/L$ and $N = T/L$.
+Two elements of $G/L$ are in the same coset of $T/L$ exactly when they have the same rotation, so a complement is a subgroup with exactly one element for each rotation.
+The problem is now to find all complements to $T/L$ in the finite group $G/L$.
 
 ## What the code does
 
