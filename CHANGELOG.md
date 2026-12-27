@@ -15,11 +15,19 @@ Unlisted patch versions (e.g. v0.7.1, v0.7.3, v0.7.6, v0.7.7) contain only depen
 - Speed up periodic neighbor searches by avoiding a heap allocation for spatial bins containing a single entry.
 - Fix `integral_normalizer` panicking when the generator list is empty, as it is for P1 (#566).
 - Fix space- and layer-group identification accepting a NaN `epsilon` or a NaN or infinite translation. Such input now gives the identification error instead of a group type (#566).
+- Return `UnknownHallNumberError` instead of panicking when `Setting::HallNumber` or `LayerSetting::HallNumber` holds a Hall number that does not exist (#561).
+- Return an error when deserializing a `Cell` or `MagneticCell` whose positions, atomic numbers, or magnetic moments differ in length (#562).
+- Return an error instead of panicking when a group is identified from a matrix whose trace and determinant match no crystallographic rotation. `integral_normalizer` returns an empty list for such input (#564).
+- Return an error instead of panicking when a magnetic space group is identified from no operations or only from time-reversed ones (#565).
+- Return an error instead of panicking when a dataset is constructed from a cell without atoms or with a volume that underflows to zero (#567).
+- Speed up `enumerate_klassengleiche_subgroups` and `enumerate_klassengleiche_subgroups_by_index` by building the subgroups directly instead of filtering all subgroups of the affine quotient. For example, enumerating those of Fm-3m by index 8 went from 60 s to 0.03 s in a release build (#573).
 
 ### moyopy
 
 - Use ty to check the Python package and type stubs in CI and through `just py-check`.
 - Make the documentation sidebar's API Reference section link to the API overview page while keeping the layer-group and magnetic-space-group pages nested beneath it.
+- Raise a `ValueError` that points to `from_disordered_structure` when `from_structure` of `MoyoAdapter` or `MoyoNonCollinearMagneticAdapter` is given a pymatgen `DummySpecies`, and warn when it treats species of the same element, such as Fe2+ and Fe3+, as identical (#572).
+- Publish provenance attestations for the distributions on PyPI (#556).
 
 ## v0.22.3 - 2026-11-29
 
