@@ -40,7 +40,7 @@ jobs:
         run: |
           rustup toolchain install stable --profile minimal --no-self-update --target "$TARGET"
           rustup default stable
-      - uses: cargo-bins/cargo-binstall@61bf47cba4e290bf1ba43faad383b29f44f7e5c6 # v1.30.0
+      - uses: cargo-bins/cargo-binstall@7798e8ee46eeeed4ee36147331e6e758adb40222 # v1.31.0
       - name: Install cbindgen
         run: cargo binstall cbindgen --locked --no-confirm --force
       - name: Install cross linker
@@ -86,7 +86,7 @@ jobs:
           path: artifacts
       - name: Upload Release Assets
         # Replace existing assets when a release run is retried.
-        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6 # zizmor: ignore[superfluous-actions]
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0 # zizmor: ignore[superfluous-actions]
         with:
           files: artifacts/moyoc-*
           fail_on_unmatched_files: true
